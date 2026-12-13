@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="bg">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>OffLoad Desktop · Прототип</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10151d;
+      --panel: #19212d;
+      --edge: #354251;
+      --text: #eef3f6;
+      --muted: #aab8c6;
+      --mint: #89e8cd;
+      --amber: #f6cb90;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font:
+        15px/1.53 system-ui,
+        sans-serif;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button,
+    select,
+    input {
+      background: #202b38;
+      border: 1px solid var(--edge);
+      border-radius: 8px;
+      padding: 8px 13px;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--mint);
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--mint);
+      outline-offset: 3px;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 212px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    aside {
+      background: #141c26;
+      border-right: 1px solid var(--edge);
+      padding: 27px 19px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .brand {
+      font-size: 27px;
+      letter-spacing: -1.5px;
+      font-weight: 780;
+    }
+    .brand b {
+      color: var(--mint);
+    }
+    aside nav {
+      display: grid;
+      gap: 8px;
+      margin: 26px 0;
+    }
+    nav button {
+      text-align: left;
+      background: transparent;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    nav button[aria-current="page"] {
+      background: #263c3c;
+      color: var(--mint);
+      border-color: #385453;
+    }
+    .scope {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    aside small {
+      margin-top: auto;
+      color: var(--muted);
+    }
+    main {
+      max-width: 1170px;
+      width: 100%;
+      margin: auto;
+      padding: 35px clamp(18px, 4vw, 60px);
+      align-self: start;
+      margin-top: 0;
+    }
+    header,
+    .row,
+    .actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: clamp(28px, 4.2vw, 45px);
+      line-height: 1.12;
+      letter-spacing: -1.8px;
+      margin: 12px 0;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 0 0 12px;
+    }
+    h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .sub,
+    small,
+    .minor {
+      color: var(--muted);
+    }
+    .scope,
+    small {
+      font-size: 12px;
+    }
+    .lead {
+      color: var(--muted);
+      margin: 0 0 20px;
+    }
+    .panel {
+      padding: 21px 23px;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 13px;
+      margin: 16px 0;
+    }
+    .primary {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #102a23;
+      font-weight: 700;
+    }
+    .tag {
+      border: 1px solid #37574f;
+      color: var(--mint);
+      border-radius: 20px;
+      padding: 3px 9px;
+      font-size: 12px;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 13px;
+    }
+    .card {
+      width: 100%;
+      text-align: left;
+      background: #19232f;
+      padding: 17px;
+      border-radius: 12px;
+    }
+    .card.sel {
+      border-color: var(--mint);
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 100%;
+      background: var(--mint);
+      margin-right: 7px;
+    }
+    .meter {
+      height: 5px;
+      border-radius: 5px;
+      background: #32404e;
+      overflow: hidden;
+      margin: 5px 0 11px;
+    }
+    .meter i {
+      height: 100%;
+      display: block;
+      background: var(--mint);
+    }
+    .meter.v i {
+      background: #b6a7ed;
+    }
+    .resource {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    .mono,
+    code {
+      font:
+        13px/1.5 ui-monospace,
+        monospace;
+      color: #c5e1df;
+    }
+    .actions {
+      justify-content: flex-start;
+      margin-top: 16px;
+    }
+    .actions label {
+      display: grid;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .events {
+      padding: 0;
+      list-style: none;
+    }
+    .events li {
+      padding: 9px 0;
+      border-bottom: 1px solid var(--edge);
+    }
+    .events span {
+      color: var(--mint);
+      margin-right: 12px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--mint);
+    }
+    dialog {
+      width: min(510px, 95vw);
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--edge);
+      border-radius: 13px;
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #0009;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: var(--bg);
+      padding: 13px;
+      border-radius: 8px;
+    }
+    .notice {
+      color: var(--amber);
+    }
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 750px) {
+      .app {
+        display: block;
+      }
+      aside {
+        padding: 12px 18px;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .scope,
+      aside small {
+        display: none;
+      }
+      aside nav {
+        display: flex;
+        margin: 0;
+      }
+      .panel {
+        padding: 15px;
+      }
+      main {
+        padding: 18px;
+      }
+      .brand {
+        font-size: 21px;
+      }
+    }
+  </style>
+  <div class="app">
+    <aside>
+      <div class="brand">Off<b>Load</b></div>
+      <label class="scope" for="space">Работно пространство</label
+      ><select id="space">
+        <option>Personal</option>
+        <option>Enterprise</option>
+      </select>
+      <nav aria-label="Изгледи">
+        <button data-tab="Machines">Machines</button
+        ><button data-tab="Runs">Runs</button
+        ><button data-tab="Activity">Activity</button>
+      </nav>
+      <small>Локален UX прототип<br />Симулирани машини и задачи</small>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <h1 id="title"></h1>
+          <p id="subtitle" class="lead"></p>
+        </div>
+        <button id="pair">+ Свържи машина</button>
+      </header>
+      <div id="view"></div>
+      <details class="panel">
+        <summary>Сценарий за тестване</summary>
+        <p>
+          Свържи демонстрационна машина чрез код или терминал. В Machines
+          прегледай ресурсите, отвори предложение за GPU тест и смени машината.
+          Стартирай, редактирай локалния файл и сравни версията в Runs. Пробвай
+          и директно прилагане при конфликт. Повтори с CPU симулация или агентно
+          проучване.
+        </p>
+        <p class="note">
+          Всички данни са примерни. Презареждане започва нова демонстрация.
+          Интеграцията с coding клиент е представена като локална карта на
+          предложение.
+        </p>
+      </details>
+      <div role="status" id="status" class="notice"></div>
+    </main>
+  </div>
+  <dialog id="dialog">
+    <form method="dialog" class="row">
+      <h2>Свържи машина</h2>
+      <button aria-label="Затвори">×</button>
+    </form>
+    <p>Избери как ще свържеш демонстрационния изпълнител.</p>
+    <select id="method" aria-label="Начин на свързване">
+      <option>Desktop</option>
+      <option>Терминал / SSH</option>
+    </select>
+    <pre id="token"></pre>
+    <p class="note">Демонстрационни данни за еднократно свързване.</p>
+    <button class="primary" id="paired">Симулирай свързване</button>
+  </dialog>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      view = $("#view");
+    const profiles = {
+      gpu: { label: "GPU тестове", needs: true },
+      cpu: { label: "CPU симулация", needs: false },
+      agent: { label: "Проучи GPU грешка", needs: true },
+    };
+    const modes = {
+      artifacts: "Файлове и метрики",
+      patch: "Patch за преглед",
+      apply: "Директно прилагане",
+    };
+    function makeState(team) {
+      return {
+        rev: 17,
+        devices: [
+          {
+            n: team ? "Lab-GPU" : "Studio-GPU",
+            cpu: 12,
+            ram: 48,
+            vram: 22,
+            cap: 24,
+            sync: true,
+          },
+          {
+            n: team ? "Build-Node" : "Workstation",
+            cpu: 8,
+            ram: 28,
+            vram: 10,
+            cap: 12,
+            sync: false,
+          },
+          { n: "CPU-Node", cpu: 16, ram: 60, vram: 0, cap: 0, sync: false },
+        ],
+        selected: 0,
+        gpu: 0,
+        profile: "gpu",
+        mode: "artifacts",
+        runs: [],
+        events: [],
+        proposal: false,
+        channel: "Codex",
+        teamBusy: team,
+      };
+    }
+    const spaces = { Personal: makeState(false), Enterprise: makeState(true) };
+    let tab = "Machines",
+      serial = 0;
+    const state = () => spaces[$("#space").value];
+    function event(s, t) {
+      s.events.unshift({ t, at: new Date().toLocaleTimeString("bg-BG") });
+    }
+    function go(t) {
+      tab = t;
+      $("#status").textContent = "";
+      render();
+    }
+    function options(obj, val, label) {
+      return Object.entries(obj)
+        .map(
+          ([k, v]) =>
+            '<option value="' +
+            k +
+            '" ' +
+            (val === k ? "selected" : "") +
+            ">" +
+            label(v) +
+            "</option>",
+        )
+        .join("");
+    }
+    function meter(name, num, pct, cls = "") {
+      return (
+        '<div class="resource"><span>' +
+        name +
+        "</span><b>" +
+        num +
+        '</b></div><div class="meter ' +
+        cls +
+        '"><i style="width:' +
+        pct +
+        '%"></i></div>'
+      );
+    }
+    function render() {
+      const s = state();
+      $("#title").textContent = tab;
+      $("#subtitle").textContent = {
+        Machines: "Ресурси и разпределение на работата",
+        Runs: "Стъпки, версии и резултати от изпълненията",
+        Activity: "История на текущото пространство",
+      }[tab];
+      document
+        .querySelectorAll("nav button")
+        .forEach((b) =>
+          b.setAttribute(
+            "aria-current",
+            b.dataset.tab === tab ? "page" : "false",
+          ),
+        );
+      if (tab === "Machines") machines(s);
+      if (tab === "Runs") runs(s);
+      if (tab === "Activity")
+        view.innerHTML =
+          '<section class="panel"><h2>Събития</h2>' + history(s) + "</section>";
+    }
+    function history(s) {
+      return s.events.length
+        ? '<ol class="events">' +
+            s.events
+              .map((e) => "<li><span>" + e.at + "</span>" + e.t + "</li>")
+              .join("") +
+            "</ol>"
+        : '<p class="minor">Събитията ще се появят след свързване или изпълнение.</p>';
+    }
+    function machines(s) {
+      let d = s.devices[s.selected];
+      view.innerHTML =
+        '<div class="list">' +
+        s.devices
+          .map(
+            (m, i) =>
+              '<button data-device="' +
+              i +
+              '" class="card ' +
+              (s.selected === i ? "sel" : "") +
+              '"><h3><span class="dot"></span>' +
+              m.n +
+              "</h3>" +
+              meter("Свободни CPU ядра", m.cpu, (m.cpu / 20) * 100) +
+              meter("Свободна RAM", m.ram + " GiB", (m.ram / 64) * 100) +
+              meter(
+                "Свободна VRAM",
+                m.cap ? m.vram + " / " + m.cap + " GiB" : "Без GPU",
+                m.cap ? (m.vram / m.cap) * 100 : 0,
+                "v",
+              ) +
+              "</button>",
+          )
+          .join("") +
+        '</div><section class="panel"><div class="row"><h2>' +
+        d.n +
+        '</h2><span class="tag">Онлайн</span></div><p><code>src/</code> · ' +
+        (d.sync ? "Постоянна синхронизация" : "Трансфер при възлагане") +
+        '</p><button id="sync">Смени режима за src/</button><p class="note">datasets/ остава на машината, на която се съхранява. Този пример използва разрешени тестови данни.</p></section><section class="panel"><div class="row"><h2>Задача от coding сесия</h2><select aria-label="Клиент" id="channel">' +
+        options(
+          { Codex: "Codex", "Claude Code": "Claude Code" },
+          s.channel,
+          (x) => x,
+        ) +
+        '</select></div><div class="actions"><select id="profile" aria-label="Тип задача">' +
+        options(profiles, s.profile, (x) => x.label) +
+        '</select><button id="suggest" class="primary">Покажи предложение</button></div></section><div id="proposal"></div>';
+      if (s.proposal) proposal(s);
+    }
+    function waitingFor(s, machine, beforeId = Infinity) {
+      const teammate = s.teamBusy && machine === s.devices[0].n ? 1 : 0;
+      const earlier = s.runs.filter(
+        (r) => r.device === machine && !r.done && r.id < beforeId,
+      );
+      return earlier.length + teammate;
+    }
+    function proposal(s) {
+      let d = s.devices[s.gpu],
+        need = profiles[s.profile].needs,
+        enough = !need || d.vram >= 8;
+      $("#proposal").innerHTML =
+        '<section class="panel"><div class="row"><h2>' +
+        profiles[s.profile].label +
+        '</h2><span class="tag">' +
+        s.channel +
+        "</span></div><p>Версия <code>S" +
+        s.rev +
+        "</code> · " +
+        (s.profile === "agent"
+          ? "Възпроизведи проблема и сравни пиковата VRAM. Бюджет: до три опита."
+          : s.profile === "cpu"
+            ? "Изпълни три независими серии с примерни параметри."
+            : "Стартирай тестовия набор с текущите локални промени.") +
+        '</p><div class="actions"><label>Изпълнител<select id="target">' +
+        s.devices
+          .map(
+            (m, i) =>
+              '<option value="' +
+              i +
+              '" ' +
+              (s.gpu === i ? "selected" : "") +
+              ">" +
+              m.n +
+              "</option>",
+          )
+          .join("") +
+        '</select></label><label>Резултат<select id="mode">' +
+        options(modes, s.mode, (x) => x) +
+        '</select></label></div><p class="' +
+        (enough ? "minor" : "notice") +
+        '">' +
+        (enough
+          ? "Машината има подходяща среда. " +
+            (need
+              ? d.vram + " GiB свободна VRAM. "
+              : d.cpu + " свободни CPU ядра. ") +
+            (d.sync
+              ? "Входовете са синхронизирани."
+              : "Предвиден трансфер: 240 KiB.")
+          : "Задачата изисква GPU с поне 8 GiB свободна VRAM.") +
+        '</p><p class="note">Разрешени входове · <code>src/model.py</code> и <code>src/check.py</code>. Папката datasets/ остава локална.</p>' +
+        "<p>Задачи преди тази на избраната машина · " +
+        waitingFor(s, d.n) +
+        "</p>" +
+        '<button id="approve" class="primary" ' +
+        (enough ? "" : "disabled") +
+        '>Потвърди и стартирай</button> <button id="dismiss">Откажи</button></section>';
+    }
+    function runs(s) {
+      if (!s.runs.length) {
+        view.innerHTML =
+          '<section class="panel"><h2>Няма изпълнения</h2><button id="back">Към Machines</button></section>';
+        return;
+      }
+      const banner = s.teamBusy
+        ? '<section class="panel"><div class="row"><span>Lab-GPU е заета от друг член на екипа.</span><button id="release">Симулирай освобождаване</button></div></section>'
+        : "";
+      view.innerHTML =
+        banner +
+        s.runs
+          .map((r) => {
+            const ahead = waitingFor(s, r.device, r.id);
+            const status = r.done
+              ? "Завършено"
+              : ahead
+                ? "В опашката · позиция " + (ahead + 1)
+                : "Изпълнява се";
+            const detail = r.done
+              ? "Резултатът е получен"
+              : ahead
+                ? "Изчаква се свободен слот"
+                : "Изпълнителят обработва стъпката";
+            const controls = r.done
+              ? '<button data-repeat="' +
+                r.id +
+                '">Предложи повторение със S' +
+                s.rev +
+                "</button>"
+              : ahead
+                ? ""
+                : '<button class="primary" id="finish-' +
+                  r.id +
+                  '">Симулирай завършване</button>';
+            const version =
+              r.rev === s.rev
+                ? ""
+                : '<p class="notice">Изпълнението използва S' +
+                  r.rev +
+                  ". Работното копие вече е S" +
+                  s.rev +
+                  ".</p>";
+            return (
+              '<section class="panel"><div class="row"><h2>' +
+              profiles[r.profile].label +
+              '</h2><span class="tag">' +
+              status +
+              '</span></div><div class="mono">RUN-' +
+              r.id +
+              " · " +
+              r.device +
+              " · S" +
+              r.rev +
+              " · " +
+              r.channel +
+              "</div><p>" +
+              modes[r.mode] +
+              " · Текуща локална версия S" +
+              s.rev +
+              "</p>" +
+              version +
+              "<ol><li>Планът е потвърден</li><li>Разрешените входове са проверени</li><li>" +
+              detail +
+              '</li></ol><div class="actions"><button id="edit-' +
+              r.id +
+              '">Симулирай локална редакция</button>' +
+              controls +
+              "</div>" +
+              (r.done ? "<pre>" + r.output + "</pre>" : "") +
+              "</section>"
+            );
+          })
+          .join("");
+    }
+    document.addEventListener("click", (e) => {
+      let b = e.target.closest("button");
+      if (!b) return;
+      let s = state();
+      if (b.dataset.tab) return go(b.dataset.tab);
+      if (b.dataset.device !== undefined) {
+        s.selected = +b.dataset.device;
+        render();
+        return;
+      }
+      if (b.id === "release") {
+        s.teamBusy = false;
+        event(s, "Lab-GPU е освободена от екипа");
+        return render();
+      }
+      if (b.dataset.repeat) {
+        const r = s.runs.find((x) => x.id === Number(b.dataset.repeat));
+        s.gpu = s.devices.findIndex((d) => d.n === r.device);
+        s.mode = r.mode;
+        s.channel = r.channel;
+        s.profile = r.profile;
+        s.proposal = true;
+        go("Machines");
+        $("#proposal").scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (b.id === "pair") {
+        token();
+        $("#dialog").showModal();
+        return;
+      }
+      if (b.id === "paired") {
+        const n = "Node-" + (s.devices.length + 1);
+        s.devices.push({ n, cpu: 8, ram: 24, vram: 0, cap: 0, sync: false });
+        s.selected = s.devices.length - 1;
+        event(s, "Свързана машина " + n);
+        $("#dialog").close();
+        return go("Machines");
+      }
+      if (b.id === "sync") {
+        s.devices[s.selected].sync = !s.devices[s.selected].sync;
+        event(s, "Променена синхронизация за " + s.devices[s.selected].n);
+        render();
+      }
+      if (b.id === "suggest") {
+        s.gpu = s.profile === "cpu" ? 2 : 0;
+        s.proposal = true;
+        render();
+        $("#proposal").scrollIntoView({ block: "nearest" });
+      }
+      if (b.id === "dismiss") {
+        s.proposal = false;
+        render();
+      }
+      if (b.id === "back") go("Machines");
+      if (b.id === "approve" && s.proposal) {
+        const d = s.devices[s.gpu];
+        const r = {
+          id: ++serial,
+          rev: s.rev,
+          device: d.n,
+          mode: s.mode,
+          profile: s.profile,
+          channel: s.channel,
+          done: false,
+        };
+        s.runs.unshift(r);
+        event(s, "Одобрен RUN-" + r.id + " върху " + d.n);
+        s.proposal = false;
+        go("Runs");
+      }
+      if (b.id.startsWith("edit-")) {
+        s.rev++;
+        event(s, "Нова локална версия S" + s.rev);
+        render();
+      }
+      if (b.id.startsWith("finish-")) {
+        const r = s.runs.find((x) => x.id === +b.id.split("-")[1]);
+        if (r.done || waitingFor(s, r.device, r.id)) return;
+        r.done = true;
+        r.output =
+          "Версия S" +
+          r.rev +
+          " · " +
+          (r.profile === "agent"
+            ? "3 измервания · пик 9.4 GiB"
+            : r.profile === "cpu"
+              ? "3 серии · metrics.json"
+              : "18 успешни теста · test.log") +
+          "\n" +
+          (r.mode === "patch"
+            ? "Предложен patch за преглед: model.py (+2, −1)."
+            : r.mode === "apply"
+              ? s.rev === r.rev
+                ? "Промените са приложени в демонстрацията."
+                : "Конфликт с текущата версия. Промените изискват преглед."
+              : "Резултатът е достъпен в първоначалната сесия.");
+        event(s, "Завършен RUN-" + r.id + " · S" + r.rev);
+        render();
+      }
+    });
+    function token() {
+      $("#token").textContent =
+        $("#method").value === "Desktop"
+          ? "Демо код: 482 916"
+          : "Пример: offload pair --code DEMO-482916";
+    }
+    document.addEventListener("change", (e) => {
+      const s = state();
+      switch (e.target.id) {
+        case "space":
+          go("Machines");
+          break;
+        case "method":
+          token();
+          break;
+        case "profile":
+          s.profile = e.target.value;
+          s.proposal = false;
+          render();
+          break;
+        case "target":
+          s.gpu = +e.target.value;
+          proposal(s);
+          break;
+        case "mode":
+          s.mode = e.target.value;
+          break;
+        case "channel":
+          s.channel = e.target.value;
+          render();
+          break;
+      }
+    });
+    render();
+  </script>
+</html>

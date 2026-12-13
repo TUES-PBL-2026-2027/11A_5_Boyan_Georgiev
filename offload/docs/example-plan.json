@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "workspace": 1,
+  "project": "vision",
+  "snapshot": "S17",
+  "request_key": "11111111-2222-4333-8444-555555555555",
+  "goal": "Оцени D4 и обобщи измерванията",
+  "result_mode": "artifacts",
+  "steps": [
+    {
+      "seq": 1,
+      "kind": "process",
+      "machine": "GPU-02",
+      "profile": "vision-eval-v1",
+      "requires": [],
+      "inputs": ["snapshot:src", "snapshot:tests", "machine:GPU-02/D4"],
+      "resources": {"cpu": 4, "ram_mib": 16384, "gpu_vram_mib": 12288},
+      "timeout_s": 1800,
+      "outputs": ["metrics.json"]
+    },
+    {
+      "seq": 2,
+      "kind": "process",
+      "machine": "CPU-01",
+      "profile": "summarize-v1",
+      "requires": [1],
+      "inputs": ["result:1/metrics.json"],
+      "resources": {"cpu": 2, "ram_mib": 4096, "gpu_vram_mib": 0},
+      "timeout_s": 120,
+      "outputs": ["summary.json"]
+    }
+  ]
+}

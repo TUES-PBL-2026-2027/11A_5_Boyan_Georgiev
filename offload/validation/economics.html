@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="bg">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OffLoad · икономика на екип</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 32px 5%;
+      max-width: 1180px;
+      background: #f4f6f7;
+      color: #172c3c;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 47px);
+      letter-spacing: -0.04em;
+      margin: 10px 0;
+    }
+    h2 {
+      font-size: 20px;
+      margin-top: 0;
+    }
+    p {
+      color: #425a69;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+      gap: 18px;
+    }
+    article {
+      background: white;
+      border: 1px solid #d5e0e2;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    label,
+    div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid #e8eded;
+    }
+    input {
+      width: 93px;
+      background: #f4f7f8;
+      border: 1px solid #c5ced5;
+      text-align: right;
+    }
+    input,
+    button {
+      padding: 9px;
+      border-radius: 7px;
+      font: inherit;
+    }
+    input:invalid {
+      border-color: crimson;
+    }
+    button {
+      background: #08675e;
+      color: white;
+      cursor: pointer;
+      border: none;
+      padding: 11px 20px;
+    }
+    output {
+      color: #08675e;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    strong {
+      color: #08675e;
+    }
+  </style>
+  <strong>OffLoad · Работен финансов модел</strong>
+  <h1>Кога абонаментът има смисъл?</h1>
+  <p>
+    Примерни допускания за един месец. Промени стойностите според пилота. Всички
+    суми са в евро без косвени данъци. Данните остават в текущия раздел.
+  </p>
+  <form id="model">
+    <section>
+      <article>
+        <h2>Купувач</h2>
+        <label
+          >Цена на екип €<input
+            name="fee"
+            type="number"
+            value="149"
+            min="0.01"
+            step="any"
+            required
+        /></label>
+        <label
+          >Разработчици<input
+            name="people"
+            type="number"
+            value="5"
+            min="1"
+            required
+        /></label>
+        <label
+          >Задачи на човек седмично<input
+            name="jobs"
+            type="number"
+            value="8"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Спестени активни минути на задача<input
+            name="minutes"
+            type="number"
+            value="3"
+            step="any"
+            required
+        /></label>
+        <label
+          >Цена на час €<input
+            name="hour"
+            type="number"
+            value="40"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <div>Стойност на времето<output id="saved"></output></div>
+        <div>След абонамента<output id="net"></output></div>
+        <div>Праг в минути на задача<output id="threshold"></output></div>
+      </article>
+      <article>
+        <h2>Доставчик</h2>
+        <label
+          >Активни екипи<input
+            name="teams"
+            type="number"
+            value="34"
+            min="0"
+            required
+        /></label>
+        <label
+          >Променливи разходи на екип €<input
+            name="cost"
+            type="number"
+            value="15"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Поддръжка на екип в минути<input
+            name="support"
+            type="number"
+            value="30"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Цена на час поддръжка €<input
+            name="labor"
+            type="number"
+            value="30"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Фиксирани разходи €<input
+            name="fixed"
+            type="number"
+            value="4000"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Придобиване на клиент €<input
+            name="cac"
+            type="number"
+            value="300"
+            min="0"
+            step="any"
+            required
+        /></label>
+        <label
+          >Месечен отлив %<input
+            name="churn"
+            type="number"
+            value="3"
+            min="0"
+            max="100"
+            step="any"
+            required
+        /></label>
+      </article>
+      <article aria-live="polite">
+        <h2>Резултати</h2>
+        <div>Месечни приходи<output id="mrr"></output></div>
+        <div>Принос на екип<output id="margin"></output></div>
+        <div>Марж<output id="ratio"></output></div>
+        <div>Срок за връщане на CAC, месеци<output id="payback"></output></div>
+        <div>Праг в екипи<output id="minimum"></output></div>
+        <div>
+          Праг със заместване на отлива<output id="replacement"></output>
+        </div>
+        <div>
+          След фиксирани разходи и заместване<output id="total"></output>
+        </div>
+        <p id="info"></p>
+        <button type="reset">Върни началните стойности</button>
+      </article>
+    </section>
+  </form>
+  <p>
+    Използват се 4,33 седмици на месец. Месечният принос е таксата минус
+    променливите разходи и труда за поддръжка. Заместването на отлива струва CAC
+    × отлив × активни екипи. Това е стационарен сценарий преди данъци,
+    първоначално придобиване и допълнителен растеж.
+  </p>
+  <script>
+    const form = document.querySelector("form");
+    function update() {
+      const info = document.querySelector("#info");
+      if (!form.checkValidity()) {
+        document.querySelectorAll("output").forEach((el) => (el.value = "—"));
+        info.textContent = "Провери отбелязаните полета.";
+        return;
+      }
+      const p = Object.fromEntries(
+        [...new FormData(form)].map(([k, v]) => [k, Number(v)]),
+      );
+      const volume = p.people * p.jobs * 4.33;
+      const value = (volume * p.minutes * p.hour) / 60;
+      const margin = p.fee - p.cost - (p.support * p.labor) / 60;
+      const steady = margin - (p.cac * p.churn) / 100;
+      function show(id, n, unit = "") {
+        document.getElementById(id).value = Number.isFinite(n)
+          ? n.toLocaleString("bg-BG", { maximumFractionDigits: 2 }) + unit
+          : "няма праг";
+      }
+      show("saved", value, " €");
+      show("net", value - p.fee, " €");
+      show("threshold", (p.fee * 60) / (volume * p.hour));
+      show("mrr", p.fee * p.teams, " €");
+      show("margin", margin, " €");
+      show("ratio", (100 * margin) / p.fee, " %");
+      show("payback", margin > 0 ? p.cac / margin : NaN);
+      show("minimum", margin > 0 ? Math.ceil(p.fixed / margin) : NaN);
+      show("replacement", steady > 0 ? Math.ceil(p.fixed / steady) : NaN);
+      show("total", steady * p.teams - p.fixed, " €");
+      info.textContent =
+        steady <= 0
+          ? "Разходът за обслужване и заместване изчерпва приноса."
+          : value < p.fee
+            ? "При тази честота времето на купувача не покрива таксата."
+            : "Провери допусканията с реални изпълнения и подновяване.";
+    }
+    form.addEventListener("input", update);
+    form.addEventListener("reset", () => setTimeout(update, 0));
+    form.addEventListener("submit", (e) => e.preventDefault());
+    update();
+  </script>
+</html>
