@@ -105,7 +105,7 @@ RunService { createRun(), approveRun(), cancelRun(), retryRun() }
 | Дата | Работа | Очакван резултат |
 |---|---|---|
 | 22–23.12 | ✅ Project setup (Maven, Spring Boot), Docker Compose + PostgreSQL, Flyway V1 от съществуващата схема | Стартиращо приложение и база |
-| 23.12 | Domain models, repositories, workspace и machine services | Управление на машини и ресурси |
+| 23.12 | ✅ Domain models, repositories, workspace и machine services | Управление на машини и ресурси |
 | 24.12 | Projects, snapshots, runs, steps, dependencies | Създаване и валидиране на задачи |
 | 25.12 | Scheduling engine (SchedulingPolicy) и resource management | Автоматично разпределение |
 | 26.12 | Execution engine, queue, retries, cancellation | Работещ жизнен цикъл на задача |
@@ -121,7 +121,8 @@ Desktop UI и дизайн · реален P2P networking и NAT traversal · и
 ## 6. Следващи стъпки (в ред)
 
 1. ✅ Стекът е потвърден. ✅ Setup-ът (Spring Boot, Docker Compose, Flyway V1, пакети, тестове) е направен.
-2. Следва: domain модели и repositories за `workspace` и `machine`, после services и REST.
+2. ✅ 23.12: `workspace` (пространства, членове, роли, решения 35–36) и `machine` (регистрация, heartbeat, включване/изключване, `Machine.canAccept`) са готови с REST и 46 зелени теста. Общото е в `common`: `GlobalExceptionHandler` (RFC 9457), `ApiHeaders.ACTOR` (`X-Actor`, временно вместо автентикация), `ClockConfig`.
+   Следва 24.12: `project` (проекти, snapshots, object_ref), после `run` (run, step, dependency, `createRun` с идемпотентен `request_key`, `approveRun`). Членството се проверява с `WorkspaceService.requireMember`.
 3. Продължи по плана по дни с отделен commit за всеки завършен и тестван модул.
 4. Преди 28.12: README с инструкции за стартиране (`docker compose up`, `mvn test`), Swagger UI, зелени тестове. Боян предава URL-а в Classroom.
 5. След 28.12: върни се към техническия стек на desktop/P2P частта (networking, execution engine, context engine, AI architecture, security, design system), според `docs/chatgpt-context.md`.
