@@ -1,0 +1,24 @@
+# Local PostgreSQL for OffLoad development.
+# Start: docker compose up -d   ·   Stop: docker compose down   ·   Wipe data: docker compose down -v
+# Host port 5433 avoids a clash with other local PostgreSQL instances on 5432.
+services:
+  postgres:
+    image: postgres:18
+    container_name: offload-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: offload
+      POSTGRES_USER: offload
+      POSTGRES_PASSWORD: offload   # development only
+    ports:
+      - "${OFFLOAD_DB_PORT:-5433}:5432"
+    volumes:
+      - offload_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U offload -d offload"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  offload_pgdata:

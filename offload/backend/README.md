@@ -1,0 +1,99 @@
+# OffLoad Backend
+
+Spring Boot услуга с бизнес логиката на OffLoad (ПБО, Фаза 2).
+
+| Компонент | Версия |
+|---|---|
+| Java | 21 (компилира се с `release 21`) |
+| Spring Boot | 4.2.1 (Spring Web MVC, Spring Data JPA, Validation, Actuator) |
+| База данни | PostgreSQL 18 (локално през Docker Compose) |
+| Миграции | Flyway (`src/main/resources/db/migration`) |
+| Build | Maven през wrapper-а `./mvnw` (не е нужно Maven да е инсталиран) |
+| Тестове | JUnit 5 + Testcontainers (истински PostgreSQL в Docker) |
+
+## Изисквания
+
+- **JDK 21 или по-нов.** Нужен е пълен JDK с `javac`, не само JRE. Например:
+  - `sudo dnf install java-25-openjdk-devel` (Fedora; JDK 25 компилира към Java 21), или
+  - Temurin 21, разархивиран в `~/.jdks`, и `export JAVA_HOME=~/.jdks/jdk-21...`.
+- **Docker** с Docker Compose, за базата и за тестовете.
+
+## Стартиране
+
+Всички команди са от тази папка (`offload/backend`).
+
+```bash
+# 1. Пусни PostgreSQL (localhost:5433, база/потребител/парола: offload)
+docker compose up -d --wait
+
+# 2. Пусни приложението. Flyway прилага миграциите автоматично при старт.
+./mvnw spring-boot:run
+
+# 3. Проверка
+curl http://localhost:8080/actuator/health      # → "status":"UP"
+```
+
+Спиране: `Ctrl+C` за приложението и `docker compose down` за базата. `docker compose down -v` изтрива и данните.
+
+Връзка към базата с psql или pgAdmin: `localhost:5433`, база `offload`, потребител `offload`, парола `offload`. Или:
+
+```bash
+docker exec -it offload-postgres psql -U offload -d offload
+```
+
+### Тестове
+
+```bash
+./mvnw test
+```
+
+Тестовете стартират собствен временен PostgreSQL контейнер (Testcontainers), прилагат миграциите и проверяват схемата. Не зависят от базата на `docker compose`.
+
+### Настройки
+
+`src/main/resources/application.yml` чете стойностите от променливи на средата с разумни стойности по подразбиране:
+
+| Променлива | По подразбиране |
+|---|---|
+| `OFFLOAD_DB_URL` | `jdbc:postgresql://localhost:5433/offload` |
+| `OFFLOAD_DB_USER` / `OFFLOAD_DB_PASSWORD` | `offload` / `offload` |
+| `OFFLOAD_PORT` | `8080` |
+| `OFFLOAD_DB_PORT` (за `docker compose`) | `5433` |
+
+Порт 5433 е избран, за да не се засича с друг локален PostgreSQL на 5432 (например от упражненията по БД).
+
+## Структура
+
+```
+offload/backend
+├── docker-compose.yml               локален PostgreSQL
+├── pom.xml, mvnw                    Maven build
+└── src
+    ├── main/java/bg/tues/offload
+    │   ├── OffloadBackendApplication.java
+    │   ├── common/        общи неща: конфигурация, обработка на грешки
+    │   ├── workspace/     пространства, членове, роли
+    │   ├── machine/       регистрация на машини и ресурси
+    │   ├── project/       проекти, snapshots, файлове, sync правила
+    │   ├── run/           задачи (run), стъпки, зависимости, одобрение
+    │   ├── scheduling/    избор на машина (SchedulingPolicy, Strategy)
+    │   └── execution/     опити, опашка, StepExecutor, резултати
+    ├── main/resources
+    │   ├── application.yml
+    │   └── db/migration/V1__initial_schema.sql   схемата от Фаза 1
+    └── test/java/bg/tues/offload                  тестове
+```
+
+Кодът е подреден **по функционалност** (package-by-feature). Нова функционалност е нов пакет, а съществуващите растат независимо. Когато в даден пакет се появят класове, той се разделя така:
+
+- `domain` — JPA entities, value objects, enums и бизнес правилата;
+- `repository` — Spring Data JPA repositories;
+- `service` — use cases и транзакции;
+- `web` — REST controllers и DTO-та с `@Valid` валидация.
+
+Посоката на зависимостите е `web → service → repository/domain`. Споделеното отива в `common`.
+
+## Работа с базата
+
+- **Схемата се променя само с Flyway миграции.** Нов файл `V2__описание.sql`, `V3__...` и т.н. Приложена миграция не се редактира.
+- Hibernate е на `ddl-auto: validate`: само проверява, че entity класовете съвпадат със схемата, и никога не я променя.
