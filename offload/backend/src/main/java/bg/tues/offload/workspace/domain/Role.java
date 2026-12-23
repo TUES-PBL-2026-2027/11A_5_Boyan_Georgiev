@@ -38,6 +38,11 @@ public enum Role {
 		};
 	}
 
+	/** Registering, enabling and disabling machines is for owners and admins. */
+	public boolean canManageMachines() {
+		return this == OWNER || this == ADMIN;
+	}
+
 	public static Role fromDbValue(String value) {
 		return Arrays.stream(values())
 				.filter(role -> role.dbValue.equals(value))

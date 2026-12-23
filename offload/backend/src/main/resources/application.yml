@@ -34,3 +34,8 @@ management:
   endpoint:
     health:
       show-details: always
+
+offload:
+  machines:
+    # A machine that has not sent a heartbeat for this long gets no new work.
+    stale-after: ${OFFLOAD_MACHINE_STALE_AFTER:30s}

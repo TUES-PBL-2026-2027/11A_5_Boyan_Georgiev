@@ -5,6 +5,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,6 +82,42 @@ public class Machine {
 
 	public void enable() {
 		enabled = true;
+	}
+
+	/**
+	 * Can this machine take a step with these requirements right now? The database schema
+	 * does not prevent work on a disabled or empty machine, so this check is the guard.
+	 */
+	public boolean canAccept(ResourceRequirements required, Instant now, Duration staleAfter) {
+		return unmetRequirements(required, now, staleAfter).isEmpty();
+	}
+
+	/**
+	 * Every reason why the machine cannot take the step, in human-readable form, so the
+	 * user sees why a machine was skipped. An empty list means it can.
+	 */
+	public List<String> unmetRequirements(ResourceRequirements required, Instant now, Duration staleAfter) {
+		List<String> reasons = new ArrayList<>();
+		if (!enabled) {
+			reasons.add("machine is disabled");
+		}
+		if (lastSeen.isBefore(now.minus(staleAfter))) {
+			reasons.add("no heartbeat for more than " + staleAfter.toSeconds() + " s");
+		}
+		if (cpuFree.compareTo(required.cpu()) < 0) {
+			reasons.add("needs %s free CPU cores, has %s".formatted(required.cpu().toPlainString(), cpuFree.toPlainString()));
+		}
+		if (ramFreeMib < required.ramMib()) {
+			reasons.add("needs %d MiB free RAM, has %d".formatted(required.ramMib(), ramFreeMib));
+		}
+		if (required.vramMib() > 0 && gpus.stream().noneMatch(gpu -> gpu.vramFreeMib() >= required.vramMib())) {
+			reasons.add("needs a GPU with %d MiB free VRAM".formatted(required.vramMib()));
+		}
+		List<String> missing = required.environments().stream().filter(env -> !environments.contains(env)).toList();
+		if (!missing.isEmpty()) {
+			reasons.add("missing environments: " + String.join(", ", missing));
+		}
+		return reasons;
 	}
 
 	private void apply(MachineResources resources) {

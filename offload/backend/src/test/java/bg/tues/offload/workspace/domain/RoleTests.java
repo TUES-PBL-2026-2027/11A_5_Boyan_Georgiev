@@ -28,6 +28,13 @@ class RoleTests {
 	}
 
 	@Test
+	void onlyOwnerAndAdminManageMachines() {
+		assertThat(Role.OWNER.canManageMachines()).isTrue();
+		assertThat(Role.ADMIN.canManageMachines()).isTrue();
+		assertThat(Role.OPERATOR.canManageMachines()).isFalse();
+	}
+
+	@Test
 	void mapsToTheLowercaseDatabaseValues() {
 		for (Role role : Role.values()) {
 			assertThat(Role.fromDbValue(role.dbValue())).isEqualTo(role);

@@ -58,6 +58,7 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `OFFLOAD_DB_URL` | `jdbc:postgresql://localhost:5433/offload` |
 | `OFFLOAD_DB_USER` / `OFFLOAD_DB_PASSWORD` | `offload` / `offload` |
 | `OFFLOAD_PORT` | `8080` |
+| `OFFLOAD_MACHINE_STALE_AFTER` | `30s` (след колко време без heartbeat машината не получава нова работа) |
 | `OFFLOAD_DB_PORT` (за `docker compose`) | `5433` |
 
 Порт 5433 е избран, за да не се засича с друг локален PostgreSQL на 5432 (например от упражненията по БД).
@@ -72,6 +73,13 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `GET /api/workspaces/{ws}` | Данни за пространството | член |
 | `GET /api/workspaces/{ws}/members` | Членовете и ролите им | член |
 | `POST /api/workspaces/{ws}/members` | Добавя член (`actor`, `role`: `OWNER`/`ADMIN`/`OPERATOR`). Само в enterprise пространство (решение 35) | owner: всяка роля · admin: само operator (решение 36) |
+| `POST /api/workspaces/{ws}/machines` | Регистрира машина (`name`, `resources`: `cpuFree`, `ramFreeMib`, `gpus[{model, vramFreeMib}]`, `environments[]`) | owner, admin |
+| `GET /api/workspaces/{ws}/machines`, `.../machines/{name}` | Машините и последно отчетените им ресурси | член |
+| `PUT /api/workspaces/{ws}/machines/{name}/resources` | Heartbeat: текущите свободни ресурси, `lastSeen` става „сега“ | член (опростяване до идентичност на машините) |
+| `POST .../machines/{name}/disable`, `.../enable` | Изключва машината от разпределението или я връща | owner, admin |
+| `GET .../machines/{name}/availability?cpu=&ramMib=&vramMib=&env=` | Може ли машината да поеме стъпка с тези изисквания сега и ако не, защо | член |
+
+Машината може да поеме стъпка само ако е включена, е изпратила heartbeat в последните 30 s (`OFFLOAD_MACHINE_STALE_AFTER`) и има достатъчно CPU, RAM, VRAM на **един** GPU и нужните среди. Схемата от Фаза 1 не гарантира това, затова проверката е в `Machine.canAccept`.
 
 ```bash
 curl -X POST localhost:8080/api/workspaces -H 'X-Actor: boyan' \

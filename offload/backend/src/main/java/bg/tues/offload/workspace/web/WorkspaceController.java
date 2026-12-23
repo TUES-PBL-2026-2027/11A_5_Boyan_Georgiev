@@ -1,5 +1,6 @@
 package bg.tues.offload.workspace.web;
 
+import bg.tues.offload.common.web.ApiHeaders;
 import bg.tues.offload.workspace.domain.Workspace;
 import bg.tues.offload.workspace.service.WorkspaceService;
 import bg.tues.offload.workspace.web.WorkspaceDtos.AddMemberRequest;
@@ -28,8 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/workspaces")
 class WorkspaceController {
 
-	static final String ACTOR_HEADER = "X-Actor";
-
 	private final WorkspaceService service;
 
 	WorkspaceController(WorkspaceService service) {
@@ -37,7 +36,7 @@ class WorkspaceController {
 	}
 
 	@PostMapping
-	ResponseEntity<WorkspaceResponse> create(@RequestHeader(ACTOR_HEADER) String actor,
+	ResponseEntity<WorkspaceResponse> create(@RequestHeader(ApiHeaders.ACTOR) String actor,
 			@Valid @RequestBody CreateWorkspaceRequest request) {
 		Workspace workspace = service.create(request.name(), request.kind(), actor);
 		return ResponseEntity.created(URI.create("/api/workspaces/" + workspace.getId()))
@@ -45,18 +44,18 @@ class WorkspaceController {
 	}
 
 	@GetMapping("/{ws}")
-	WorkspaceResponse get(@RequestHeader(ACTOR_HEADER) String actor, @PathVariable Long ws) {
+	WorkspaceResponse get(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws) {
 		return WorkspaceResponse.from(service.get(ws, actor));
 	}
 
 	@GetMapping("/{ws}/members")
-	List<MemberResponse> listMembers(@RequestHeader(ACTOR_HEADER) String actor, @PathVariable Long ws) {
+	List<MemberResponse> listMembers(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws) {
 		return service.listMembers(ws, actor).stream().map(MemberResponse::from).toList();
 	}
 
 	@PostMapping("/{ws}/members")
 	@ResponseStatus(HttpStatus.CREATED)
-	MemberResponse addMember(@RequestHeader(ACTOR_HEADER) String actor, @PathVariable Long ws,
+	MemberResponse addMember(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws,
 			@Valid @RequestBody AddMemberRequest request) {
 		return MemberResponse.from(service.addMember(ws, actor, request.actor(), request.role()));
 	}

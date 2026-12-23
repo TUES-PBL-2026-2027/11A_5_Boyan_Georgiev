@@ -68,10 +68,12 @@ public class WorkspaceService {
 	}
 
 	/**
+	 * Returns the actor's membership, used by every feature that works inside a workspace.
 	 * Access control comes before revealing whether something exists (engineering.md):
 	 * a missing workspace and a workspace the actor is not part of give the same 404.
 	 */
-	private Member requireMember(Long ws, String actor) {
+	@Transactional(readOnly = true)
+	public Member requireMember(Long ws, String actor) {
 		return members.findById(new MemberId(ws, actor)).orElseThrow(() -> workspaceNotFound(ws));
 	}
 
