@@ -62,6 +62,22 @@ docker exec -it offload-postgres psql -U offload -d offload
 
 Порт 5433 е избран, за да не се засича с друг локален PostgreSQL на 5432 (например от упражненията по БД).
 
+## REST API
+
+Всяка заявка носи header `X-Actor` с името на този, който действа. Това е съзнателно опростяване за Фаза 2, докато няма истинска автентикация. Грешките се връщат като `application/problem+json` (RFC 9457): 400 при невалиден вход, 403 при недостатъчна роля, 404 при липсващ ресурс или ресурс, до който нямаш достъп, 409 при конфликт.
+
+| Метод и път | Какво прави | Кой може |
+|---|---|---|
+| `POST /api/workspaces` | Създава пространство (`name`, `kind`: `PERSONAL`/`ENTERPRISE`). Създателят става owner | всеки |
+| `GET /api/workspaces/{ws}` | Данни за пространството | член |
+| `GET /api/workspaces/{ws}/members` | Членовете и ролите им | член |
+| `POST /api/workspaces/{ws}/members` | Добавя член (`actor`, `role`: `OWNER`/`ADMIN`/`OPERATOR`) | owner: всяка роля · admin: само operator |
+
+```bash
+curl -X POST localhost:8080/api/workspaces -H 'X-Actor: boyan' \
+     -H 'Content-Type: application/json' -d '{"name":"TUES team","kind":"ENTERPRISE"}'
+```
+
 ## Структура
 
 ```

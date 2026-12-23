@@ -1,0 +1,38 @@
+package bg.tues.offload.workspace.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+class RoleTests {
+
+	@Test
+	void ownerCanGrantEveryRole() {
+		assertThat(Role.OWNER.canGrant(Role.OWNER)).isTrue();
+		assertThat(Role.OWNER.canGrant(Role.ADMIN)).isTrue();
+		assertThat(Role.OWNER.canGrant(Role.OPERATOR)).isTrue();
+	}
+
+	@Test
+	void adminCanGrantOnlyOperator() {
+		assertThat(Role.ADMIN.canGrant(Role.OWNER)).isFalse();
+		assertThat(Role.ADMIN.canGrant(Role.ADMIN)).isFalse();
+		assertThat(Role.ADMIN.canGrant(Role.OPERATOR)).isTrue();
+	}
+
+	@Test
+	void operatorCannotGrantAnything() {
+		for (Role role : Role.values()) {
+			assertThat(Role.OPERATOR.canGrant(role)).isFalse();
+		}
+	}
+
+	@Test
+	void mapsToTheLowercaseDatabaseValues() {
+		for (Role role : Role.values()) {
+			assertThat(Role.fromDbValue(role.dbValue())).isEqualTo(role);
+		}
+		assertThat(Role.ADMIN.dbValue()).isEqualTo("admin");
+	}
+
+}

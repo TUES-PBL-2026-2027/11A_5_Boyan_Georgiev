@@ -26,6 +26,18 @@ public enum Role {
 		return dbValue;
 	}
 
+	/**
+	 * Who may add a member with which role: the owner may grant any role (including a
+	 * co-owner), an admin may only add operators and an operator may not add anyone.
+	 */
+	public boolean canGrant(Role newRole) {
+		return switch (this) {
+			case OWNER -> true;
+			case ADMIN -> newRole == OPERATOR;
+			case OPERATOR -> false;
+		};
+	}
+
 	public static Role fromDbValue(String value) {
 		return Arrays.stream(values())
 				.filter(role -> role.dbValue.equals(value))
