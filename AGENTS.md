@@ -65,11 +65,15 @@ OffLoad прави компютрите на потребителя да изг�
 
 ## 5. Фаза 2 — Backend (текущата работа)
 
-### Стек (предложен, деклариран във Фаза 1)
+### Стек (потвърден от Боян на 23.12.2026)
 
-Java 21 · Spring Boot · PostgreSQL · Spring Data JPA / Hibernate · Flyway · REST · OpenAPI/Swagger · JUnit + Mockito + Testcontainers · Docker Compose · Maven.
+Java 21 · Spring Boot 4.2.1 · PostgreSQL 18 · Spring Data JPA / Hibernate · Flyway · REST · OpenAPI/Swagger (предстои) · JUnit + Mockito + Testcontainers · Docker Compose · Maven (wrapper `./mvnw`).
 
-> **Отворен въпрос към Боян:** има ли задължителен език, framework или други технически ограничения по ООП, РС, БД и ВОТ? Докато не потвърди друго, се работи с горния стек.
+**Защо:** в училище в момента учат Java и PostgreSQL. Spring Boot позволява бързо добавяне на нови функции по-късно.
+
+**Setup-ът е направен (23.12.2026)** в `offload/backend/`: генериран от Spring Initializr, Flyway `V1__initial_schema.sql` е точно копие на `Offload-Schema.sql` без BEGIN/COMMIT, `docker-compose.yml` пуска PostgreSQL на **localhost:5433**, пакетите са по функционалност, тестовете с Testcontainers минават. Как се пуска: `offload/backend/README.md`.
+
+**Среда на Боян (Fedora 44):** системно има само Java 25 JRE, без `javac`. Temurin JDK 21 е в `~/.jdks/jdk-21.0.13.1+2`, затова преди `./mvnw` задай `export JAVA_HOME=~/.jdks/jdk-21.0.13.1+2`. Алтернатива: `sudo dnf install java-25-openjdk-devel`.
 
 Backend-ът се проектира като **самостоятелна услуга**, която по-късно може да работи на всяко устройство (C1). PostgreSQL е за тази фаза. Изборът на локална БД за desktop-а остава отворен.
 
@@ -100,7 +104,7 @@ RunService { createRun(), approveRun(), cancelRun(), retryRun() }
 
 | Дата | Работа | Очакван резултат |
 |---|---|---|
-| 22–23.12 | Project setup (Maven, Spring Boot), Docker Compose + PostgreSQL, Flyway V1 от съществуващата схема | Стартиращо приложение и база |
+| 22–23.12 | ✅ Project setup (Maven, Spring Boot), Docker Compose + PostgreSQL, Flyway V1 от съществуващата схема | Стартиращо приложение и база |
 | 23.12 | Domain models, repositories, workspace и machine services | Управление на машини и ресурси |
 | 24.12 | Projects, snapshots, runs, steps, dependencies | Създаване и валидиране на задачи |
 | 25.12 | Scheduling engine (SchedulingPolicy) и resource management | Автоматично разпределение |
@@ -108,7 +112,7 @@ RunService { createRun(), approveRun(), cancelRun(), retryRun() }
 | 27.12 | Integration tests (Testcontainers), OpenAPI, edge cases | Завършен и проверен backend |
 | 28.12 | Финален преглед, README за стартиране, резерв | Линк към repo-то в Classroom |
 
-Предложено място за кода: `offload/backend/` (Maven проект), за да остане документацията отделно.
+Кодът е в `offload/backend/` (Maven проект), отделно от документацията. Пакетите са под `bg.tues.offload`: `common`, `workspace`, `machine`, `project`, `run`, `scheduling`, `execution`, всеки с подпакети `domain/repository/service/web`, когато се появят класове.
 
 ### Извън обхвата до 28.12
 
@@ -116,8 +120,8 @@ Desktop UI и дизайн · реален P2P networking и NAT traversal · и
 
 ## 6. Следващи стъпки (в ред)
 
-1. Потвърди с Боян стека и ограниченията по предметите (виж отворения въпрос).
-2. Направи setup: `offload/backend` с Spring Boot, `docker-compose.yml` с PostgreSQL, Flyway `V1` от `Offload-Schema.sql`, health endpoint. Commit.
+1. ✅ Стекът е потвърден. ✅ Setup-ът (Spring Boot, Docker Compose, Flyway V1, пакети, тестове) е направен.
+2. Следва: domain модели и repositories за `workspace` и `machine`, после services и REST.
 3. Продължи по плана по дни с отделен commit за всеки завършен и тестван модул.
 4. Преди 28.12: README с инструкции за стартиране (`docker compose up`, `mvn test`), Swagger UI, зелени тестове. Боян предава URL-а в Classroom.
 5. След 28.12: върни се към техническия стек на desktop/P2P частта (networking, execution engine, context engine, AI architecture, security, design system), според `docs/chatgpt-context.md`.
