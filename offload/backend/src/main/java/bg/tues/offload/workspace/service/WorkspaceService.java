@@ -52,6 +52,10 @@ public class WorkspaceService {
 	@Transactional
 	public Member addMember(Long ws, String actor, String newActor, Role role) {
 		Member requester = requireMember(ws, actor);
+		Workspace workspace = workspaces.findById(ws).orElseThrow(() -> workspaceNotFound(ws));
+		if (!workspace.getKind().allowsMoreMembers()) {
+			throw new ConflictException("A personal workspace has exactly one member");
+		}
 		if (!requester.getRole().canGrant(role)) {
 			throw new ForbiddenException(
 					"Role %s cannot add a member with role %s".formatted(requester.getRole(), role));

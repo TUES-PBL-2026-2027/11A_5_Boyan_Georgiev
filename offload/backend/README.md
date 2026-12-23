@@ -71,7 +71,7 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `POST /api/workspaces` | Създава пространство (`name`, `kind`: `PERSONAL`/`ENTERPRISE`). Създателят става owner | всеки |
 | `GET /api/workspaces/{ws}` | Данни за пространството | член |
 | `GET /api/workspaces/{ws}/members` | Членовете и ролите им | член |
-| `POST /api/workspaces/{ws}/members` | Добавя член (`actor`, `role`: `OWNER`/`ADMIN`/`OPERATOR`) | owner: всяка роля · admin: само operator |
+| `POST /api/workspaces/{ws}/members` | Добавя член (`actor`, `role`: `OWNER`/`ADMIN`/`OPERATOR`). Само в enterprise пространство (решение 35) | owner: всяка роля · admin: само operator (решение 36) |
 
 ```bash
 curl -X POST localhost:8080/api/workspaces -H 'X-Actor: boyan' \

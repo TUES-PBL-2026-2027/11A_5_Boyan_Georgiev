@@ -19,6 +19,11 @@ public enum WorkspaceKind {
 		return dbValue;
 	}
 
+	/** Decision 35: a personal workspace has exactly one member, its owner. */
+	public boolean allowsMoreMembers() {
+		return this == ENTERPRISE;
+	}
+
 	public static WorkspaceKind fromDbValue(String value) {
 		return Arrays.stream(values())
 				.filter(kind -> kind.dbValue.equals(value))

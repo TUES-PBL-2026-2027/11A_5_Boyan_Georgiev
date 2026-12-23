@@ -102,9 +102,25 @@ class WorkspaceServiceTests {
 		verify(members, never()).save(any());
 	}
 
+	@Test
+	void personalWorkspaceCannotGetMoreMembers() {
+		givenMember(WorkspaceKind.PERSONAL, "boyan", Role.OWNER);
+
+		assertThatThrownBy(() -> service.addMember(WS, "boyan", "maria", Role.OPERATOR))
+				.isInstanceOf(ConflictException.class)
+				.hasMessage("A personal workspace has exactly one member");
+		verify(members, never()).save(any());
+	}
+
 	private void givenMember(String actor, Role role) {
+		givenMember(WorkspaceKind.ENTERPRISE, actor, role);
+	}
+
+	/** A workspace of the given kind in which {@code actor} has {@code role}. */
+	private void givenMember(WorkspaceKind kind, String actor, Role role) {
 		MemberId id = new MemberId(WS, actor);
 		when(members.findById(id)).thenReturn(Optional.of(new Member(id, role)));
+		when(workspaces.findById(WS)).thenReturn(Optional.of(withId(new Workspace("Space", kind), WS)));
 	}
 
 	private static Workspace withId(Workspace workspace, Long id) {

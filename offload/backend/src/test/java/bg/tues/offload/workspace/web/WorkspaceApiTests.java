@@ -54,6 +54,15 @@ class WorkspaceApiTests {
 	}
 
 	@Test
+	void personalWorkspaceKeepsItsSingleOwner() throws Exception {
+		long ws = createWorkspace("solo", "Solo", "PERSONAL");
+
+		addMember(ws, "solo", "friend", "OPERATOR")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.detail").value("A personal workspace has exactly one member"));
+	}
+
+	@Test
 	void outsidersGetNotFound() throws Exception {
 		long ws = createWorkspace("alice", "Alice", "PERSONAL");
 
