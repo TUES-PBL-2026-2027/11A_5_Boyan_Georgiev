@@ -98,6 +98,27 @@ class RunApiTests {
 		mvc.perform(get("/api/workspaces/{ws}/runs", ws).header("X-Actor", "maria")).andExpect(jsonPath("$").isEmpty());
 	}
 
+	@Test
+	void offloadChoosesMachinesAndExplainsWhy() throws Exception {
+		send("boyan", "/machines/GPU-02/disable", "").andExpect(status().isOk());
+		String automatic = """
+				{"projectId":"vision","snapshotId":"S17","requestKey":"%s","goal":"Run tests","resultMode":"PATCH",
+				 "policy":"RESOURCE_BASED",
+				 "steps":[{"seq":1,"kind":"PROCESS","spec":{"profile":"pytest-v1","resources":{"cpu":2,"ramMib":2048}}}]}"""
+				.formatted(UUID.randomUUID());
+
+		send("maria", "/runs", automatic).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.steps[0].machine").value("CPU-01"))
+				.andExpect(jsonPath("$.placements[0].policy").value("RESOURCE_BASED"))
+				.andExpect(jsonPath("$.placements[0].reason").value(containsString("most free resources")));
+
+		String tooBig = automatic.replace("\"ramMib\":2048", "\"ramMib\":999999")
+				.replaceFirst("[0-9a-f-]{36}", UUID.randomUUID().toString());
+		send("maria", "/runs", tooBig).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.detail").value(containsString("GPU-02: machine is disabled")))
+				.andExpect(jsonPath("$.detail").value(containsString("CPU-01: needs 999999 MiB free RAM")));
+	}
+
 	private static String plan(String requestKey, String secondMachine) {
 		return """
 				{"projectId":"vision","snapshotId":"S17","requestKey":"%s","goal":"Evaluate D4","resultMode":"ARTIFACTS",

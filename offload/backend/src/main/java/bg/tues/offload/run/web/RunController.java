@@ -35,7 +35,7 @@ class RunController {
 	ResponseEntity<RunResponse> create(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws,
 			@Valid @RequestBody CreateRunRequest request) {
 		RunCreation creation = service.createRun(ws, actor, request.toCommand());
-		RunResponse body = RunResponse.from(creation.details());
+		RunResponse body = RunResponse.from(creation.details(), creation.placements());
 		if (!creation.created()) {
 			return ResponseEntity.ok(body);
 		}

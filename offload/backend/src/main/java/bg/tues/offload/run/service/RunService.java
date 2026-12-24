@@ -3,8 +3,6 @@ package bg.tues.offload.run.service;
 import bg.tues.offload.common.error.ConflictException;
 import bg.tues.offload.common.error.NotFoundException;
 import bg.tues.offload.common.error.UnprocessableException;
-import bg.tues.offload.machine.domain.Machine;
-import bg.tues.offload.machine.service.MachineService;
 import bg.tues.offload.project.domain.ProjectId;
 import bg.tues.offload.project.domain.Snapshot;
 import bg.tues.offload.project.domain.SnapshotId;
@@ -16,14 +14,13 @@ import bg.tues.offload.run.domain.Step;
 import bg.tues.offload.run.domain.StepDraft;
 import bg.tues.offload.run.repository.RunRepository;
 import bg.tues.offload.run.repository.StepRepository;
+import bg.tues.offload.scheduling.service.Schedule;
+import bg.tues.offload.scheduling.service.SchedulerService;
 import bg.tues.offload.workspace.domain.Member;
 import bg.tues.offload.workspace.service.WorkspaceService;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,22 +35,23 @@ public class RunService {
 	private final RunRepository runs;
 	private final StepRepository steps;
 	private final ProjectService projects;
-	private final MachineService machines;
+	private final SchedulerService scheduler;
 	private final WorkspaceService workspaces;
 	private final Clock clock;
 
-	public RunService(RunRepository runs, StepRepository steps, ProjectService projects, MachineService machines,
+	public RunService(RunRepository runs, StepRepository steps, ProjectService projects, SchedulerService scheduler,
 			WorkspaceService workspaces, Clock clock) {
 		this.runs = runs;
 		this.steps = steps;
 		this.projects = projects;
-		this.machines = machines;
+		this.scheduler = scheduler;
 		this.workspaces = workspaces;
 		this.clock = clock;
 	}
 
 	/**
-	 * Proposes a run. Idempotent per (workspace, requester, request key): a retry with the
+	 * Proposes a run: validates the graph, chooses a machine for every step (SchedulingPolicy)
+	 * and stores the plan unapproved. Idempotent per (workspace, requester, request key): a retry with the
 	 * same content returns the existing run; the same key with different content is a conflict,
 	 * because silently returning the old run would hide that the client changed its mind.
 	 */
@@ -67,7 +65,7 @@ public class RunService {
 				throw new ConflictException(
 						"Request key %s was already used for a different run".formatted(command.requestKey()));
 			}
-			return new RunCreation(details, false);
+			return new RunCreation(details, false, List.of());
 		}
 
 		RunPlan plan = new RunPlan(command.steps());
@@ -76,12 +74,16 @@ public class RunService {
 			throw new UnprocessableException("Invalid plan: " + String.join("; ", problems));
 		}
 		Snapshot snapshot = projects.findSnapshot(new SnapshotId(new ProjectId(ws, command.projectId()), command.snapshotId()));
-		List<StepDraft> assigned = assignMachines(ws, plan);
+		Schedule schedule = scheduler.schedule(ws, plan.steps(), command.policy());
+		if (!schedule.isComplete()) {
+			throw new UnprocessableException("Invalid plan: " + String.join("; ", schedule.problems()));
+		}
+		List<StepDraft> assigned = schedule.assign(plan.steps());
 
 		Run run = runs.save(new Run(new RunId(ws, UUID.randomUUID()), snapshot.getId(), member.getActor(),
 				command.requestKey(), command.goal(), command.resultMode(), clock.instant()));
 		List<Step> saved = assigned.stream().map(draft -> steps.save(draft.toStep(run.getId()))).toList();
-		return new RunCreation(new RunDetails(run, saved), true);
+		return new RunCreation(new RunDetails(run, saved), true, schedule.placements());
 	}
 
 	/**
@@ -111,27 +113,6 @@ public class RunService {
 		return runs.findByIdWsOrderByCreatedAtDesc(ws).stream()
 				.filter(run -> canSee(member, run))
 				.toList();
-	}
-
-	/**
-	 * Every step must name a registered machine of the workspace. Automatic selection
-	 * (SchedulingPolicy) for steps without a machine is the next module.
-	 */
-	private List<StepDraft> assignMachines(Long ws, RunPlan plan) {
-		Set<String> registered = machines.findAll(ws).stream().map(Machine::getName).collect(Collectors.toSet());
-		List<String> problems = new ArrayList<>();
-		for (StepDraft step : plan.steps()) {
-			if (step.machine() == null) {
-				problems.add("step %d has no machine".formatted(step.seq()));
-			}
-			else if (!registered.contains(step.machine())) {
-				problems.add("step %d: machine '%s' is not registered".formatted(step.seq(), step.machine()));
-			}
-		}
-		if (!problems.isEmpty()) {
-			throw new UnprocessableException("Invalid plan: " + String.join("; ", problems));
-		}
-		return plan.steps();
 	}
 
 	private static boolean sameRequest(RunDetails existing, CreateRunCommand command) {

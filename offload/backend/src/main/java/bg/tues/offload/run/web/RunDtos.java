@@ -11,6 +11,8 @@ import bg.tues.offload.run.domain.StepKind;
 import bg.tues.offload.run.domain.StepSpec;
 import bg.tues.offload.run.service.CreateRunCommand;
 import bg.tues.offload.run.service.RunDetails;
+import bg.tues.offload.scheduling.domain.Placement;
+import bg.tues.offload.scheduling.domain.PolicyType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -92,11 +94,12 @@ final class RunDtos {
 			@NotNull UUID requestKey,
 			@NotBlank @Size(max = 2000) String goal,
 			@NotNull ResultMode resultMode,
-			@NotEmpty List<@NotNull @Valid StepRequest> steps) {
+			@NotEmpty List<@NotNull @Valid StepRequest> steps,
+			PolicyType policy) {
 
 		CreateRunCommand toCommand() {
 			return new CreateRunCommand(projectId, snapshotId, requestKey, goal, resultMode,
-					steps.stream().map(StepRequest::toDomain).toList());
+					steps.stream().map(StepRequest::toDomain).toList(), policy);
 		}
 
 	}
@@ -110,16 +113,32 @@ final class RunDtos {
 
 	}
 
+	/** Why a step went to its machine; {@code estimateSeconds} is null when there was too little history. */
+	record PlacementResponse(int seq, String machine, PolicyType policy, String reason, Long estimateSeconds) {
+
+		static PlacementResponse from(Placement placement) {
+			return new PlacementResponse(placement.seq(), placement.machine(), placement.policy(), placement.reason(),
+					placement.estimate() == null ? null : placement.estimate().toSeconds());
+		}
+
+	}
+
+	/** {@code placements} is filled only in the response that created the run. */
 	record RunResponse(UUID id, String projectId, String snapshotId, String goal, ResultMode resultMode,
 			RunStatus status, String requestedBy, UUID requestKey, Instant createdAt, String approvedBy,
-			Instant approvedAt, List<StepResponse> steps) {
+			Instant approvedAt, List<StepResponse> steps, List<PlacementResponse> placements) {
 
 		static RunResponse from(RunDetails details) {
+			return from(details, List.of());
+		}
+
+		static RunResponse from(RunDetails details, List<Placement> placements) {
 			Run run = details.run();
 			return new RunResponse(run.getId().getId(), run.getSnapshot().getProjectId(), run.getSnapshot().getId(),
 					run.getGoal(), run.getResultMode(), run.getStatus(), run.getRequestedBy(), run.getRequestKey(),
 					run.getCreatedAt(), run.getApprovedBy(), run.getApprovedAt(),
-					details.steps().stream().map(StepResponse::from).toList());
+					details.steps().stream().map(StepResponse::from).toList(),
+					placements.stream().map(PlacementResponse::from).toList());
 		}
 
 	}

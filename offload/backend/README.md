@@ -83,11 +83,23 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `POST /api/workspaces/{ws}/objects` | Регистрира съдържание на файл (`sha` = SHA-256, `byteCount`, `locator`). Повторение със същия размер връща 200, с различен 409 | член |
 | `POST .../projects/{id}/snapshots` | Неизменима версия (`id` като `S17`, `files[{path, sha}]`). Пътищата са относителни, без `..`. Всеки `sha` трябва да е регистриран, иначе 422 | член |
 | `GET .../projects/{id}/snapshots`, `.../snapshots/{sid}` | Версиите (най-новата първа) и файловете на една версия | член |
-| `POST /api/workspaces/{ws}/runs` | Предлага задача: `projectId`, `snapshotId`, `requestKey` (UUID), `goal`, `resultMode` (`ARTIFACTS`/`PATCH`/`APPLY`), `steps[{seq, kind, machine, requires[], spec}]`. Повторение със същия ключ връща 200 (решение 38) | член |
+| `POST /api/workspaces/{ws}/runs` | Предлага задача: `projectId`, `snapshotId`, `requestKey` (UUID), `goal`, `resultMode` (`ARTIFACTS`/`PATCH`/`APPLY`), `steps[{seq, kind, machine, requires[], spec}]`, `policy` (`ESTIMATED_TIME` по подразбиране или `RESOURCE_BASED`). `machine` е по избор. Отговорът 201 съдържа `placements`: коя машина и защо. Повторение със същия ключ връща 200 (решение 38) | член |
 | `GET /api/workspaces/{ws}/runs`, `.../runs/{id}` | Задачите (най-новата първа) и една задача със стъпките ѝ | операторът своите, owner/admin всички (решение 37) |
 | `POST .../runs/{id}/approve` | Одобрява задачата. Само след това стъпките могат да започнат (trigger `check_dispatch`) | заявителят, owner, admin |
 
 Графът на задачата е валиден, когато номерата на стъпките са уникални и всяка зависимост сочи към съществуваща **по-ранна** стъпка. Така цикъл е невъзможен (същото правило като `CHECK (requires_seq < seq)` в схемата). Всички грешки в графа се връщат наведнъж в `detail`.
+
+### Избор на машина (решение 39)
+
+Всяка стъпка без `machine` получава машина от `SchedulingPolicy` (Strategy pattern, пакет `scheduling`):
+
+| Политика | Как избира |
+|---|---|
+| `MANUAL` | Използва се, когато стъпката посочва машина. Проверява отново всички ограничения на тази машина |
+| `RESOURCE_BASED` | Машината с най-малко стъпки от същия план, после с най-много свободен CPU и RAM, после по име |
+| `ESTIMATED_TIME` | Медианата от последните успешни опити на същия профил на тази машина плюс вече планираната работа там. Под 3 измервания: ниска увереност и избор като `RESOURCE_BASED` |
+
+Ресурсите на няколко машини никога не се събират за една стъпка. Ако нито една машина не става, отговорът е 422 с причината за всяка машина.
 
 Машината може да поеме стъпка само ако е включена, е изпратила heartbeat в последните 30 s (`OFFLOAD_MACHINE_STALE_AFTER`) и има достатъчно CPU, RAM, VRAM на **един** GPU и нужните среди. Схемата от Фаза 1 не гарантира това, затова проверката е в `Machine.canAccept`.
 
@@ -110,7 +122,7 @@ offload/backend
     │   ├── machine/       регистрация на машини и ресурси
     │   ├── project/       проекти, snapshots, файлове, sync правила
     │   ├── run/           задачи (run), стъпки, зависимости, одобрение
-    │   ├── scheduling/    избор на машина (SchedulingPolicy, Strategy)
+    │   ├── scheduling/    избор на машина: domain, policy (SchedulingPolicy и трите стратегии), service
     │   └── execution/     опити, опашка, StepExecutor, резултати
     ├── main/resources
     │   ├── application.yml

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import bg.tues.offload.common.error.ConflictException;
 import bg.tues.offload.common.error.NotFoundException;
 import bg.tues.offload.common.error.UnprocessableException;
+import bg.tues.offload.machine.MachineProperties;
 import bg.tues.offload.machine.domain.Machine;
 import bg.tues.offload.machine.domain.MachineId;
 import bg.tues.offload.machine.domain.MachineResources;
@@ -28,12 +29,20 @@ import bg.tues.offload.run.domain.StepKind;
 import bg.tues.offload.run.domain.StepSpec;
 import bg.tues.offload.run.repository.RunRepository;
 import bg.tues.offload.run.repository.StepRepository;
+import bg.tues.offload.scheduling.domain.DurationHistory;
+import bg.tues.offload.scheduling.domain.Placement;
+import bg.tues.offload.scheduling.domain.PolicyType;
+import bg.tues.offload.scheduling.policy.EstimatedTimePolicy;
+import bg.tues.offload.scheduling.policy.ManualPolicy;
+import bg.tues.offload.scheduling.policy.ResourceBasedPolicy;
+import bg.tues.offload.scheduling.service.SchedulerService;
 import bg.tues.offload.workspace.domain.Member;
 import bg.tues.offload.workspace.domain.MemberId;
 import bg.tues.offload.workspace.domain.Role;
 import bg.tues.offload.workspace.service.WorkspaceService;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -75,7 +84,12 @@ class RunServiceTests {
 
 	@BeforeEach
 	void setUp() {
-		service = new RunService(runs, steps, projects, machines, workspaces, Clock.fixed(NOW, ZoneOffset.UTC));
+		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+		DurationHistory noHistory = (ws, machine, profile, limit) -> List.of();
+		SchedulerService scheduler = new SchedulerService(
+				List.of(new ManualPolicy(), new ResourceBasedPolicy(), new EstimatedTimePolicy(noHistory)), machines,
+				clock, new MachineProperties(Duration.ofSeconds(30)));
+		service = new RunService(runs, steps, projects, scheduler, workspaces, clock);
 	}
 
 	@Test
@@ -94,6 +108,24 @@ class RunServiceTests {
 		assertThat(run.getCreatedAt()).isEqualTo(NOW);
 		assertThat(creation.details().steps()).extracting(s -> s.getSeq() + "@" + s.getMachine())
 				.containsExactly("1@GPU-02", "2@CPU-01");
+		assertThat(creation.placements()).extracting(Placement::policy)
+				.containsExactly(PolicyType.MANUAL, PolicyType.MANUAL);
+	}
+
+	@Test
+	void stepsWithoutAMachineAreScheduledAndSpreadOverTheMachines() {
+		givenMember("maria", Role.OPERATOR);
+		givenSnapshotAndMachines("GPU-02", "CPU-01");
+		when(runs.save(any())).thenAnswer(call -> call.getArgument(0));
+		when(steps.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		RunCreation creation = service.createRun(WS, "maria", command(PolicyType.RESOURCE_BASED,
+				step(1, null), step(2, null), step(3, "CPU-01", 1, 2)));
+
+		assertThat(creation.details().steps()).extracting(s -> s.getSeq() + "@" + s.getMachine())
+				.containsExactly("1@CPU-01", "2@GPU-02", "3@CPU-01");
+		assertThat(creation.placements()).extracting(Placement::policy)
+				.containsExactly(PolicyType.RESOURCE_BASED, PolicyType.RESOURCE_BASED, PolicyType.MANUAL);
 	}
 
 	@Test
@@ -125,7 +157,12 @@ class RunServiceTests {
 		givenSnapshotAndMachines("GPU-02");
 		assertThatThrownBy(() -> service.createRun(WS, "maria", command(step(1, "laptop"), step(2, null))))
 				.isInstanceOf(UnprocessableException.class)
-				.hasMessage("Invalid plan: step 1: machine 'laptop' is not registered; step 2 has no machine");
+				.hasMessage("Invalid plan: step 1: machine 'laptop' is not registered");
+
+		givenSnapshotAndMachines();
+		assertThatThrownBy(() -> service.createRun(WS, "maria", command(step(1, null))))
+				.isInstanceOf(UnprocessableException.class)
+				.hasMessage("Invalid plan: step 1: the workspace has no machines");
 		verify(runs, never()).save(any());
 	}
 
@@ -187,7 +224,11 @@ class RunServiceTests {
 	}
 
 	private static CreateRunCommand command(StepDraft... drafts) {
-		return new CreateRunCommand("vision", "S17", KEY, "Evaluate D4", ResultMode.ARTIFACTS, List.of(drafts));
+		return command(null, drafts);
+	}
+
+	private static CreateRunCommand command(PolicyType policy, StepDraft... drafts) {
+		return new CreateRunCommand("vision", "S17", KEY, "Evaluate D4", ResultMode.ARTIFACTS, List.of(drafts), policy);
 	}
 
 }
