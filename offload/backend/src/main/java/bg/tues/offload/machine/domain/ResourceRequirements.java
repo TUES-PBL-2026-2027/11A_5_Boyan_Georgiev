@@ -16,6 +16,8 @@ public record ResourceRequirements(BigDecimal cpu, long ramMib, long vramMib, Li
 		if (cpu.signum() < 0 || ramMib < 0 || vramMib < 0) {
 			throw new IllegalArgumentException("Required resources must not be negative");
 		}
+		// 2, 2.0 and 2.00 are the same requirement; one form keeps equals() and stored JSON stable.
+		cpu = new BigDecimal(cpu.stripTrailingZeros().toPlainString());
 		environments = environments == null ? List.of()
 				: environments.stream().map(String::strip).filter(env -> !env.isEmpty()).distinct().toList();
 	}
