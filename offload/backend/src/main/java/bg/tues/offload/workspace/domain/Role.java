@@ -48,6 +48,14 @@ public enum Role {
 		return this == OWNER || this == ADMIN;
 	}
 
+	/**
+	 * Owners and admins may approve and see every run in the workspace. An operator approves
+	 * and sees only their own runs (engineering.md: rights and lifecycle).
+	 */
+	public boolean canOverseeAllRuns() {
+		return this == OWNER || this == ADMIN;
+	}
+
 	public static Role fromDbValue(String value) {
 		return Arrays.stream(values())
 				.filter(role -> role.dbValue.equals(value))

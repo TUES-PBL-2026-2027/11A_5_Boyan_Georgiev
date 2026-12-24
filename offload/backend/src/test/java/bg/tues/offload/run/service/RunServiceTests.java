@@ -1,0 +1,193 @@
+package bg.tues.offload.run.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import bg.tues.offload.common.error.ConflictException;
+import bg.tues.offload.common.error.NotFoundException;
+import bg.tues.offload.common.error.UnprocessableException;
+import bg.tues.offload.machine.domain.Machine;
+import bg.tues.offload.machine.domain.MachineId;
+import bg.tues.offload.machine.domain.MachineResources;
+import bg.tues.offload.machine.service.MachineService;
+import bg.tues.offload.project.domain.ProjectId;
+import bg.tues.offload.project.domain.Snapshot;
+import bg.tues.offload.project.domain.SnapshotId;
+import bg.tues.offload.project.service.ProjectService;
+import bg.tues.offload.run.domain.ResultMode;
+import bg.tues.offload.run.domain.Run;
+import bg.tues.offload.run.domain.RunId;
+import bg.tues.offload.run.domain.RunStatus;
+import bg.tues.offload.run.domain.StepDraft;
+import bg.tues.offload.run.domain.StepKind;
+import bg.tues.offload.run.domain.StepSpec;
+import bg.tues.offload.run.repository.RunRepository;
+import bg.tues.offload.run.repository.StepRepository;
+import bg.tues.offload.workspace.domain.Member;
+import bg.tues.offload.workspace.domain.MemberId;
+import bg.tues.offload.workspace.domain.Role;
+import bg.tues.offload.workspace.service.WorkspaceService;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class RunServiceTests {
+
+	private static final Long WS = 5L;
+	private static final Instant NOW = Instant.parse("2026-12-25T12:00:00Z");
+	private static final SnapshotId S17 = new SnapshotId(new ProjectId(WS, "vision"), "S17");
+	private static final StepSpec SPEC = new StepSpec("eval-v1", List.of("pytest"), null, 60, List.of(), List.of());
+	private static final UUID KEY = UUID.fromString("11111111-2222-4333-8444-555555555555");
+
+	@Mock
+	private RunRepository runs;
+
+	@Mock
+	private StepRepository steps;
+
+	@Mock
+	private ProjectService projects;
+
+	@Mock
+	private MachineService machines;
+
+	@Mock
+	private WorkspaceService workspaces;
+
+	private RunService service;
+
+	@BeforeEach
+	void setUp() {
+		service = new RunService(runs, steps, projects, machines, workspaces, Clock.fixed(NOW, ZoneOffset.UTC));
+	}
+
+	@Test
+	void createsAProposedRunWithItsSteps() {
+		givenMember("maria", Role.OPERATOR);
+		givenSnapshotAndMachines("GPU-02", "CPU-01");
+		when(runs.save(any())).thenAnswer(call -> call.getArgument(0));
+		when(steps.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		RunCreation creation = service.createRun(WS, "maria", command(step(2, "CPU-01", 1), step(1, "GPU-02")));
+
+		assertThat(creation.created()).isTrue();
+		Run run = creation.details().run();
+		assertThat(run.getStatus()).isEqualTo(RunStatus.PROPOSED);
+		assertThat(run.getRequestedBy()).isEqualTo("maria");
+		assertThat(run.getCreatedAt()).isEqualTo(NOW);
+		assertThat(creation.details().steps()).extracting(s -> s.getSeq() + "@" + s.getMachine())
+				.containsExactly("1@GPU-02", "2@CPU-01");
+	}
+
+	@Test
+	void retryWithTheSameKeyReturnsTheSameRunAndChangedContentIsAConflict() {
+		givenMember("maria", Role.OPERATOR);
+		Run existing = new Run(new RunId(WS, UUID.randomUUID()), S17, "maria", KEY, "Evaluate D4",
+				ResultMode.ARTIFACTS, NOW.minusSeconds(5));
+		when(runs.findByIdWsAndRequestedByAndRequestKey(WS, "maria", KEY)).thenReturn(Optional.of(existing));
+		when(steps.findByIdWsAndIdRunIdOrderByIdSeqAsc(WS, existing.getId().getId()))
+				.thenReturn(List.of(step(1, "GPU-02").toStep(existing.getId())));
+
+		RunCreation retry = service.createRun(WS, "maria", command(step(1, "GPU-02")));
+		assertThat(retry.created()).isFalse();
+		assertThat(retry.details().run()).isSameAs(existing);
+
+		assertThatThrownBy(() -> service.createRun(WS, "maria", command(step(1, "CPU-01"))))
+				.isInstanceOf(ConflictException.class);
+		verify(runs, never()).save(any());
+	}
+
+	@Test
+	void invalidGraphAndUnknownMachinesAreUnprocessable() {
+		givenMember("maria", Role.OPERATOR);
+
+		assertThatThrownBy(() -> service.createRun(WS, "maria", command(step(1, "GPU-02", 2), step(2, "GPU-02"))))
+				.isInstanceOf(UnprocessableException.class)
+				.hasMessage("Invalid plan: step 1 requires step 2, but may only require earlier steps");
+
+		givenSnapshotAndMachines("GPU-02");
+		assertThatThrownBy(() -> service.createRun(WS, "maria", command(step(1, "laptop"), step(2, null))))
+				.isInstanceOf(UnprocessableException.class)
+				.hasMessage("Invalid plan: step 1: machine 'laptop' is not registered; step 2 has no machine");
+		verify(runs, never()).save(any());
+	}
+
+	@Test
+	void requesterApprovesOnceAndAnotherOperatorDoesNotEvenSeeTheRun() {
+		Run run = givenRun("maria");
+		givenMember("ivan", Role.OPERATOR);
+		givenMember("maria", Role.OPERATOR);
+		givenMember("admin", Role.ADMIN);
+
+		assertThatThrownBy(() -> service.approveRun(WS, "ivan", run.getId().getId()))
+				.isInstanceOf(NotFoundException.class);
+		assertThat(service.approveRun(WS, "maria", run.getId().getId()).run().getApprovedBy()).isEqualTo("maria");
+		assertThatThrownBy(() -> service.approveRun(WS, "admin", run.getId().getId()))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void adminCanApproveSomeoneElsesRun() {
+		Run run = givenRun("maria");
+		givenMember("admin", Role.ADMIN);
+
+		RunDetails approved = service.approveRun(WS, "admin", run.getId().getId());
+
+		assertThat(approved.run().getStatus()).isEqualTo(RunStatus.APPROVED);
+		assertThat(approved.run().getApprovedAt()).isEqualTo(NOW);
+	}
+
+	@Test
+	void operatorListsOnlyOwnRuns() {
+		givenMember("maria", Role.OPERATOR);
+		Run mine = new Run(new RunId(WS, UUID.randomUUID()), S17, "maria", UUID.randomUUID(), "a", ResultMode.PATCH, NOW);
+		Run theirs = new Run(new RunId(WS, UUID.randomUUID()), S17, "ivan", UUID.randomUUID(), "b", ResultMode.PATCH, NOW);
+		when(runs.findByIdWsOrderByCreatedAtDesc(WS)).thenReturn(List.of(mine, theirs));
+
+		assertThat(service.listRuns(WS, "maria")).containsExactly(mine);
+	}
+
+	private Run givenRun(String requester) {
+		Run run = new Run(new RunId(WS, UUID.randomUUID()), S17, requester, UUID.randomUUID(), "Evaluate",
+				ResultMode.ARTIFACTS, NOW.minusSeconds(60));
+		lenient().when(runs.findById(run.getId())).thenReturn(Optional.of(run));
+		return run;
+	}
+
+	private void givenMember(String actor, Role role) {
+		lenient().when(workspaces.requireMember(WS, actor)).thenReturn(new Member(new MemberId(WS, actor), role));
+	}
+
+	private void givenSnapshotAndMachines(String... names) {
+		lenient().when(projects.findSnapshot(S17)).thenReturn(new Snapshot(S17, Map.of("a.py", "a".repeat(64)), NOW));
+		MachineResources none = new MachineResources(BigDecimal.ZERO, 0, List.of(), List.of());
+		lenient().when(machines.findAll(WS)).thenReturn(
+				java.util.Arrays.stream(names).map(name -> new Machine(new MachineId(WS, name), none, NOW)).toList());
+	}
+
+	private static StepDraft step(int seq, String machine, Integer... requires) {
+		return new StepDraft(seq, StepKind.PROCESS, machine, Set.of(requires), SPEC);
+	}
+
+	private static CreateRunCommand command(StepDraft... drafts) {
+		return new CreateRunCommand("vision", "S17", KEY, "Evaluate D4", ResultMode.ARTIFACTS, List.of(drafts));
+	}
+
+}

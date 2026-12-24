@@ -83,6 +83,11 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `POST /api/workspaces/{ws}/objects` | Регистрира съдържание на файл (`sha` = SHA-256, `byteCount`, `locator`). Повторение със същия размер връща 200, с различен 409 | член |
 | `POST .../projects/{id}/snapshots` | Неизменима версия (`id` като `S17`, `files[{path, sha}]`). Пътищата са относителни, без `..`. Всеки `sha` трябва да е регистриран, иначе 422 | член |
 | `GET .../projects/{id}/snapshots`, `.../snapshots/{sid}` | Версиите (най-новата първа) и файловете на една версия | член |
+| `POST /api/workspaces/{ws}/runs` | Предлага задача: `projectId`, `snapshotId`, `requestKey` (UUID), `goal`, `resultMode` (`ARTIFACTS`/`PATCH`/`APPLY`), `steps[{seq, kind, machine, requires[], spec}]`. Повторение със същия ключ връща 200 (решение 38) | член |
+| `GET /api/workspaces/{ws}/runs`, `.../runs/{id}` | Задачите (най-новата първа) и една задача със стъпките ѝ | операторът своите, owner/admin всички (решение 37) |
+| `POST .../runs/{id}/approve` | Одобрява задачата. Само след това стъпките могат да започнат (trigger `check_dispatch`) | заявителят, owner, admin |
+
+Графът на задачата е валиден, когато номерата на стъпките са уникални и всяка зависимост сочи към съществуваща **по-ранна** стъпка. Така цикъл е невъзможен (същото правило като `CHECK (requires_seq < seq)` в схемата). Всички грешки в графа се връщат наведнъж в `detail`.
 
 Машината може да поеме стъпка само ако е включена, е изпратила heartbeat в последните 30 s (`OFFLOAD_MACHINE_STALE_AFTER`) и има достатъчно CPU, RAM, VRAM на **един** GPU и нужните среди. Схемата от Фаза 1 не гарантира това, затова проверката е в `Machine.canAccept`.
 

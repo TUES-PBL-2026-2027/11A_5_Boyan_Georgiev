@@ -93,6 +93,12 @@ public class MachineService {
 		return findMachine(ws, name).unmetRequirements(required, clock.instant(), properties.staleAfter());
 	}
 
+	/** All machines of the workspace, for modules (runs, scheduling) that already checked membership. */
+	@Transactional(readOnly = true)
+	public List<Machine> findAll(Long ws) {
+		return machines.findByIdWsOrderByIdNameAsc(ws);
+	}
+
 	private void requireMachineManager(Long ws, String actor) {
 		Member member = workspaces.requireMember(ws, actor);
 		if (!member.getRole().canManageMachines()) {

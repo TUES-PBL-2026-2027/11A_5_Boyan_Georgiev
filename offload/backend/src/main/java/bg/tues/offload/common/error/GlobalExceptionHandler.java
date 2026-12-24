@@ -41,6 +41,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
 	}
 
+	/** The object is in the wrong state for the operation, e.g. approving a run twice. */
+	@ExceptionHandler(IllegalStateException.class)
+	ProblemDetail handleIllegalState(IllegalStateException ex) {
+		return problem(HttpStatus.CONFLICT, ex.getMessage());
+	}
+
 	/**
 	 * The database rejected the change (unique key, foreign key, CHECK). The service checks
 	 * first; this is the last line of defence, e.g. when two requests race each other.

@@ -42,6 +42,13 @@ class RoleTests {
 	}
 
 	@Test
+	void onlyOwnerAndAdminOverseeEveryonesRuns() {
+		assertThat(Role.OWNER.canOverseeAllRuns()).isTrue();
+		assertThat(Role.ADMIN.canOverseeAllRuns()).isTrue();
+		assertThat(Role.OPERATOR.canOverseeAllRuns()).isFalse();
+	}
+
+	@Test
 	void mapsToTheLowercaseDatabaseValues() {
 		for (Role role : Role.values()) {
 			assertThat(Role.fromDbValue(role.dbValue())).isEqualTo(role);
