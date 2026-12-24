@@ -1,5 +1,6 @@
 package bg.tues.offload.machine.web;
 
+import bg.tues.offload.common.web.Identifiers;
 import bg.tues.offload.machine.domain.GpuInfo;
 import bg.tues.offload.machine.domain.Machine;
 import bg.tues.offload.machine.domain.MachineResources;
@@ -14,9 +15,6 @@ import java.util.List;
 
 /** Request and response bodies of the machine API. */
 final class MachineDtos {
-
-	/** Machine names appear in URLs, so they are limited to safe characters. */
-	static final String NAME_PATTERN = "[A-Za-z0-9._-]{1,64}";
 
 	private MachineDtos() {
 	}
@@ -47,7 +45,7 @@ final class MachineDtos {
 	}
 
 	record RegisterMachineRequest(
-			@NotNull @Pattern(regexp = NAME_PATTERN) String name,
+			@NotNull @Pattern(regexp = Identifiers.NAME_PATTERN) String name,
 			@NotNull @Valid ResourcesRequest resources) {
 	}
 

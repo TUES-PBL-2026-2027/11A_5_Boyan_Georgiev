@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Table;
@@ -30,8 +31,8 @@ public class Snapshot {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	/** Rows of {@code snapshot_file}: path → sha. */
-	@ElementCollection
+	/** Rows of {@code snapshot_file}: path → sha. Always loaded: the file list is what a snapshot is. */
+	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "snapshot_file", joinColumns = {
 			@JoinColumn(name = "ws", referencedColumnName = "ws"),
 			@JoinColumn(name = "project_id", referencedColumnName = "project_id"),

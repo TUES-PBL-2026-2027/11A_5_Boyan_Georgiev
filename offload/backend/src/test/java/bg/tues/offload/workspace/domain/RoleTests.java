@@ -35,6 +35,13 @@ class RoleTests {
 	}
 
 	@Test
+	void onlyOwnerAndAdminCreateProjects() {
+		assertThat(Role.OWNER.canManageProjects()).isTrue();
+		assertThat(Role.ADMIN.canManageProjects()).isTrue();
+		assertThat(Role.OPERATOR.canManageProjects()).isFalse();
+	}
+
+	@Test
 	void mapsToTheLowercaseDatabaseValues() {
 		for (Role role : Role.values()) {
 			assertThat(Role.fromDbValue(role.dbValue())).isEqualTo(role);

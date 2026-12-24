@@ -30,6 +30,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(HttpStatus.CONFLICT, ex.getMessage());
 	}
 
+	@ExceptionHandler(UnprocessableException.class)
+	ProblemDetail handleUnprocessable(UnprocessableException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
+	}
+
 	/** A domain object rejected its input, e.g. a blank name. */
 	@ExceptionHandler(IllegalArgumentException.class)
 	ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {

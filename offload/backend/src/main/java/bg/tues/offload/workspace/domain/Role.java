@@ -43,6 +43,11 @@ public enum Role {
 		return this == OWNER || this == ADMIN;
 	}
 
+	/** Creating projects (and later setting project permissions) is for owners and admins. */
+	public boolean canManageProjects() {
+		return this == OWNER || this == ADMIN;
+	}
+
 	public static Role fromDbValue(String value) {
 		return Arrays.stream(values())
 				.filter(role -> role.dbValue.equals(value))
