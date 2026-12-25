@@ -1,0 +1,4 @@
+# Loaded on top of the main application.yml, only in tests.
+offload:
+  storage:
+    directory: target/test-objects

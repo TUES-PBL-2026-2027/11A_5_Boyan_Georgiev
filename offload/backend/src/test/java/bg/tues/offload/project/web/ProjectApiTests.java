@@ -3,12 +3,17 @@ package bg.tues.offload.project.web;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bg.tues.offload.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +59,26 @@ class ProjectApiTests {
 		mvc.perform(get("/api/workspaces/{ws}/projects/vision/snapshots/S17", ws).header("X-Actor", "owner-p"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.files[1].sha").value(SHA_A));
+	}
+
+	@Test
+	void contentIsUploadedOnceVerifiedAndDownloaded() throws Exception {
+		long ws = createTeam("owner-u");
+		byte[] bytes = "print('hello')".getBytes(StandardCharsets.UTF_8);
+		String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+		String content = "/api/workspaces/{ws}/objects/{sha}/content";
+
+		send(ws, "owner-u", "/objects/missing", "[\"%s\"]".formatted(sha)).andExpect(jsonPath("$[0]").value(sha));
+		mvc.perform(put(content, ws, SHA_A).header("X-Actor", "owner-u").content(bytes)).andExpect(status().isBadRequest());
+		mvc.perform(put(content, ws, sha).header("X-Actor", "stranger").content(bytes)).andExpect(status().isNotFound());
+		mvc.perform(put(content, ws, sha).header("X-Actor", "owner-u").content(bytes)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.byteCount").value(bytes.length));
+		send(ws, "owner-u", "/objects/missing", "[\"%s\"]".formatted(sha)).andExpect(jsonPath("$").isEmpty());
+
+		mvc.perform(get(content, ws, sha).header("X-Actor", "owner-u")).andExpect(content().bytes(bytes));
+		mvc.perform(get(content, ws, SHA_A).header("X-Actor", "owner-u")).andExpect(status().isNotFound());
+		long other = createTeam("owner-v");
+		mvc.perform(get(content, other, sha).header("X-Actor", "owner-v")).andExpect(status().isNotFound());
 	}
 
 	@Test

@@ -24,6 +24,9 @@ spring:
     locations: classpath:db/migration
 
 server:
+  # Only this computer by default. There is no real authentication yet and approved runs execute
+  # commands, so do not open the port to a network until machines and people have credentials.
+  address: ${OFFLOAD_BIND:127.0.0.1}
   port: ${OFFLOAD_PORT:8080}
 
 management:
@@ -39,3 +42,9 @@ offload:
   machines:
     # A machine that has not sent a heartbeat for this long gets no new work.
     stale-after: ${OFFLOAD_MACHINE_STALE_AFTER:30s}
+  storage:
+    # Contents of uploaded files and results, named by SHA-256.
+    directory: ${OFFLOAD_STORAGE:data/objects}
+  execution:
+    # How long a running step may stay silent before it is shown as CONNECTION_LOST.
+    lease: ${OFFLOAD_LEASE:60s}

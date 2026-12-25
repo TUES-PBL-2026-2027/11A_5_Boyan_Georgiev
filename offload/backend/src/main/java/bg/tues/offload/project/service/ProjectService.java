@@ -15,7 +15,11 @@ import bg.tues.offload.project.repository.ProjectRepository;
 import bg.tues.offload.project.repository.SnapshotRepository;
 import bg.tues.offload.workspace.domain.Member;
 import bg.tues.offload.workspace.service.WorkspaceService;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,14 +38,16 @@ public class ProjectService {
 	private final ObjectRefRepository objects;
 	private final SnapshotRepository snapshots;
 	private final WorkspaceService workspaces;
+	private final ObjectStore store;
 	private final Clock clock;
 
 	public ProjectService(ProjectRepository projects, ObjectRefRepository objects, SnapshotRepository snapshots,
-			WorkspaceService workspaces, Clock clock) {
+			WorkspaceService workspaces, ObjectStore store, Clock clock) {
 		this.projects = projects;
 		this.objects = objects;
 		this.snapshots = snapshots;
 		this.workspaces = workspaces;
+		this.store = store;
 		this.clock = clock;
 	}
 
@@ -98,6 +104,44 @@ public class ProjectService {
 		workspaces.requireMember(ws, actor);
 		return objects.findById(new ObjectRefId(ws, sha))
 				.orElseThrow(() -> new NotFoundException("Object %s not found".formatted(sha)));
+	}
+
+	/**
+	 * Receives the bytes of an object and registers it. The upload is rejected if the bytes do
+	 * not match the hash. Not transactional on purpose: a slow upload must not hold a database
+	 * connection. If registration fails, a verified file without a row is harmless.
+	 */
+	public ObjectRef uploadObject(Long ws, String actor, String sha, InputStream content) throws IOException {
+		workspaces.requireMember(ws, actor);
+		ObjectRefId id = new ObjectRefId(ws, sha);
+		long bytes = store.store(ws, sha, content);
+		var existing = objects.findById(id);
+		if (existing.isPresent()) {
+			if (!existing.get().describesSameBytes(bytes)) {
+				throw new ConflictException("Object %s is already registered with %d bytes"
+						.formatted(sha, existing.get().getByteCount()));
+			}
+			return existing.get();
+		}
+		return objects.save(new ObjectRef(id, bytes, "coordinator:" + sha));
+	}
+
+	/** The stored bytes of an object. */
+	public Path getObjectContent(Long ws, String actor, String sha) {
+		workspaces.requireMember(ws, actor);
+		return store.find(ws, sha).orElseThrow(
+				() -> new NotFoundException("The content of object %s is not on the coordinator".formatted(sha)));
+	}
+
+	/** Which of these hashes still have to be uploaded, so that unchanged files are never sent twice. */
+	public List<String> findMissingContent(Long ws, String actor, Collection<String> shas) {
+		workspaces.requireMember(ws, actor);
+		return shas.stream().distinct().filter(sha -> store.find(ws, sha).isEmpty()).toList();
+	}
+
+	/** Are all files of the snapshot here, so that the computer that sent it is no longer needed? */
+	public boolean hasAllContent(Snapshot snapshot) {
+		return snapshot.getFiles().values().stream().allMatch(sha -> store.find(snapshot.getId().getWs(), sha).isPresent());
 	}
 
 	/** Creates an immutable snapshot. Every file must point to an object registered in this workspace. */

@@ -58,11 +58,14 @@ class ProjectServiceTests {
 	@Mock
 	private WorkspaceService workspaces;
 
+	@Mock
+	private ObjectStore store;
+
 	private ProjectService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new ProjectService(projects, objects, snapshots, workspaces, Clock.fixed(NOW, ZoneOffset.UTC));
+		service = new ProjectService(projects, objects, snapshots, workspaces, store, Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	@Test
