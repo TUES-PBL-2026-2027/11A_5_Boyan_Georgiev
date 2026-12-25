@@ -3,6 +3,7 @@ package bg.tues.offload.run.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,13 +21,19 @@ import bg.tues.offload.project.domain.ProjectId;
 import bg.tues.offload.project.domain.Snapshot;
 import bg.tues.offload.project.domain.SnapshotId;
 import bg.tues.offload.project.service.ProjectService;
+import bg.tues.offload.run.domain.Attempt;
+import bg.tues.offload.run.domain.AttemptId;
+import bg.tues.offload.run.domain.AttemptState;
 import bg.tues.offload.run.domain.ResultMode;
 import bg.tues.offload.run.domain.Run;
 import bg.tues.offload.run.domain.RunId;
 import bg.tues.offload.run.domain.RunStatus;
+import bg.tues.offload.run.domain.Step;
 import bg.tues.offload.run.domain.StepDraft;
 import bg.tues.offload.run.domain.StepKind;
 import bg.tues.offload.run.domain.StepSpec;
+import bg.tues.offload.run.repository.AttemptRepository;
+import bg.tues.offload.run.repository.ResultRepository;
 import bg.tues.offload.run.repository.RunRepository;
 import bg.tues.offload.run.repository.StepRepository;
 import bg.tues.offload.scheduling.domain.DurationHistory;
@@ -45,6 +52,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +81,12 @@ class RunServiceTests {
 	private StepRepository steps;
 
 	@Mock
+	private AttemptRepository attempts;
+
+	@Mock
+	private ResultRepository results;
+
+	@Mock
 	private ProjectService projects;
 
 	@Mock
@@ -89,7 +104,7 @@ class RunServiceTests {
 		SchedulerService scheduler = new SchedulerService(
 				List.of(new ManualPolicy(), new ResourceBasedPolicy(), new EstimatedTimePolicy(noHistory)), machines,
 				clock, new MachineProperties(Duration.ofSeconds(30)));
-		service = new RunService(runs, steps, projects, scheduler, workspaces, clock);
+		service = new RunService(runs, steps, attempts, results, projects, scheduler, workspaces, clock);
 	}
 
 	@Test
@@ -97,13 +112,13 @@ class RunServiceTests {
 		givenMember("maria", Role.OPERATOR);
 		givenSnapshotAndMachines("GPU-02", "CPU-01");
 		when(runs.save(any())).thenAnswer(call -> call.getArgument(0));
-		when(steps.save(any())).thenAnswer(call -> call.getArgument(0));
+		givenStepsAreStored();
 
 		RunCreation creation = service.createRun(WS, "maria", command(step(2, "CPU-01", 1), step(1, "GPU-02")));
 
 		assertThat(creation.created()).isTrue();
 		Run run = creation.details().run();
-		assertThat(run.getStatus()).isEqualTo(RunStatus.PROPOSED);
+		assertThat(creation.details().progress().status()).isEqualTo(RunStatus.PROPOSED);
 		assertThat(run.getRequestedBy()).isEqualTo("maria");
 		assertThat(run.getCreatedAt()).isEqualTo(NOW);
 		assertThat(creation.details().steps()).extracting(s -> s.getSeq() + "@" + s.getMachine())
@@ -117,7 +132,7 @@ class RunServiceTests {
 		givenMember("maria", Role.OPERATOR);
 		givenSnapshotAndMachines("GPU-02", "CPU-01");
 		when(runs.save(any())).thenAnswer(call -> call.getArgument(0));
-		when(steps.save(any())).thenAnswer(call -> call.getArgument(0));
+		givenStepsAreStored();
 
 		RunCreation creation = service.createRun(WS, "maria", command(PolicyType.RESOURCE_BASED,
 				step(1, null), step(2, null), step(3, "CPU-01", 1, 2)));
@@ -187,7 +202,7 @@ class RunServiceTests {
 
 		RunDetails approved = service.approveRun(WS, "admin", run.getId().getId());
 
-		assertThat(approved.run().getStatus()).isEqualTo(RunStatus.APPROVED);
+		assertThat(approved.run().isApproved()).isTrue();
 		assertThat(approved.run().getApprovedAt()).isEqualTo(NOW);
 	}
 
@@ -198,13 +213,58 @@ class RunServiceTests {
 		Run theirs = new Run(new RunId(WS, UUID.randomUUID()), S17, "ivan", UUID.randomUUID(), "b", ResultMode.PATCH, NOW);
 		when(runs.findByIdWsOrderByCreatedAtDesc(WS)).thenReturn(List.of(mine, theirs));
 
-		assertThat(service.listRuns(WS, "maria")).containsExactly(mine);
+		assertThat(service.listRuns(WS, "maria")).extracting(RunOverview::run).containsExactly(mine);
 	}
 
-	private Run givenRun(String requester) {
+	@Test
+	void cancellingAProposalDeclinesItAndItCanNoLongerBeApproved() {
+		Run run = givenRun("maria", step(1, "GPU-02"));
+		givenMember("maria", Role.OPERATOR);
+
+		assertThat(service.cancelRun(WS, "maria", run.getId().getId()).progress().status()).isEqualTo(RunStatus.CANCELLED);
+		assertThatThrownBy(() -> service.approveRun(WS, "maria", run.getId().getId()))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void onlyFailedStepsOfAFailedRunGetAnotherAttempt() {
+		Run run = givenRun("maria", step(1, "GPU-02"), step(2, "CPU-01"));
+		givenMember("maria", Role.OPERATOR);
+		service.approveRun(WS, "maria", run.getId().getId());
+		assertThatThrownBy(() -> service.retryRun(WS, "maria", run.getId().getId())).isInstanceOf(ConflictException.class);
+
+		List<Step> stored = steps.findByIdWsAndIdRunIdOrderByIdSeqAsc(WS, run.getId().getId());
+		when(attempts.findByIdWsAndIdRunIdOrderByIdSeqAscIdNoAsc(WS, run.getId().getId())).thenReturn(List.of(
+				finished(stored.get(0), AttemptState.SUCCEEDED), finished(stored.get(1), AttemptState.FAILED)));
+		RunDetails retried = service.retryRun(WS, "maria", run.getId().getId());
+
+		assertThat(stored).extracting(Step::getAttemptsAllowed).containsExactly(1, 2);
+		assertThat(retried.progress().status()).isEqualTo(RunStatus.QUEUED);
+	}
+
+	private static Attempt finished(Step step, AttemptState state) {
+		Attempt attempt = new Attempt(new AttemptId(step.getId(), 1), step.getMachine(), UUID.randomUUID(), NOW,
+				NOW.plusSeconds(60));
+		attempt.finish(state, 0, null, NOW.plusSeconds(5));
+		return attempt;
+	}
+
+	/** The mocked repository returns the steps that were saved through it. */
+	private void givenStepsAreStored() {
+		List<Step> stored = new ArrayList<>();
+		when(steps.saveAll(any())).thenAnswer(call -> {
+			call.<Iterable<Step>>getArgument(0).forEach(stored::add);
+			return stored;
+		});
+		when(steps.findByIdWsAndIdRunIdOrderByIdSeqAsc(eq(WS), any())).thenReturn(stored);
+	}
+
+	private Run givenRun(String requester, StepDraft... drafts) {
 		Run run = new Run(new RunId(WS, UUID.randomUUID()), S17, requester, UUID.randomUUID(), "Evaluate",
 				ResultMode.ARTIFACTS, NOW.minusSeconds(60));
-		lenient().when(runs.findById(run.getId())).thenReturn(Optional.of(run));
+		lenient().when(runs.findLocked(run.getId())).thenReturn(Optional.of(run));
+		List<Step> stored = Arrays.stream(drafts).map(draft -> draft.toStep(run.getId())).toList();
+		lenient().when(steps.findByIdWsAndIdRunIdOrderByIdSeqAsc(WS, run.getId().getId())).thenReturn(stored);
 		return run;
 	}
 
@@ -216,7 +276,7 @@ class RunServiceTests {
 		lenient().when(projects.findSnapshot(S17)).thenReturn(new Snapshot(S17, Map.of("a.py", "a".repeat(64)), NOW));
 		MachineResources none = new MachineResources(BigDecimal.ZERO, 0, List.of(), List.of());
 		lenient().when(machines.findAll(WS)).thenReturn(
-				java.util.Arrays.stream(names).map(name -> new Machine(new MachineId(WS, name), none, NOW)).toList());
+				Arrays.stream(names).map(name -> new Machine(new MachineId(WS, name), none, NOW)).toList());
 	}
 
 	private static StepDraft step(int seq, String machine, Integer... requires) {

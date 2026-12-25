@@ -1,5 +1,6 @@
 package bg.tues.offload.run.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,7 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import bg.tues.offload.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +77,7 @@ class RunApiTests {
 
 		send("ivan", "/runs/" + runId + "/approve", "").andExpect(status().isNotFound());
 		send("maria", "/runs/" + runId + "/approve", "").andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("APPROVED"))
+				.andExpect(jsonPath("$.status").value("QUEUED"))
 				.andExpect(jsonPath("$.approvedBy").value("maria"));
 		send("boyan", "/runs/" + runId + "/approve", "").andExpect(status().isConflict());
 
@@ -78,6 +85,23 @@ class RunApiTests {
 				.andExpect(jsonPath("$[0].id").value(runId));
 		mvc.perform(get("/api/workspaces/{ws}/runs", ws).header("X-Actor", "ivan"))
 				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void identicalRequestsAtTheSameMomentCreateOneRun() throws Exception {
+		String plan = plan(UUID.randomUUID().toString(), "CPU-01");
+		try (var pool = Executors.newFixedThreadPool(6)) {
+			List<Future<String>> answers = new ArrayList<>();
+			for (int i = 0; i < 6; i++) {
+				answers.add(pool.submit(() -> send("maria", "/runs", plan).andExpect(status().is2xxSuccessful())
+						.andReturn().getResponse().getContentAsString()));
+			}
+			Set<String> ids = new HashSet<>();
+			for (Future<String> answer : answers) {
+				ids.add(JsonPath.read(answer.get(), "$.id"));
+			}
+			assertThat(ids).hasSize(1);
+		}
 	}
 
 	@Test

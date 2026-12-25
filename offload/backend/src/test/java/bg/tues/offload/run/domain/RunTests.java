@@ -22,11 +22,11 @@ class RunTests {
 	@Test
 	void startsAsAProposalAndIsApprovedExactlyOnce() {
 		Run run = newRun();
-		assertThat(run.getStatus()).isEqualTo(RunStatus.PROPOSED);
+		assertThat(run.isApproved()).isFalse();
 
 		run.approve("boyan", CREATED.plusSeconds(30));
 
-		assertThat(run.getStatus()).isEqualTo(RunStatus.APPROVED);
+		assertThat(run.isApproved()).isTrue();
 		assertThat(run.getApprovedBy()).isEqualTo("boyan");
 		assertThatThrownBy(() -> run.approve("maria", CREATED.plusSeconds(60)))
 				.isInstanceOf(IllegalStateException.class);

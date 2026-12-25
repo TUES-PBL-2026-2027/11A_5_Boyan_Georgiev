@@ -2,6 +2,10 @@ package bg.tues.offload.run.web;
 
 import bg.tues.offload.common.web.Identifiers;
 import bg.tues.offload.machine.domain.ResourceRequirements;
+import bg.tues.offload.run.domain.Attempt;
+import bg.tues.offload.run.domain.AttemptState;
+import bg.tues.offload.run.domain.Result;
+import bg.tues.offload.run.domain.ResultKind;
 import bg.tues.offload.run.domain.ResultMode;
 import bg.tues.offload.run.domain.Run;
 import bg.tues.offload.run.domain.RunStatus;
@@ -9,8 +13,10 @@ import bg.tues.offload.run.domain.Step;
 import bg.tues.offload.run.domain.StepDraft;
 import bg.tues.offload.run.domain.StepKind;
 import bg.tues.offload.run.domain.StepSpec;
+import bg.tues.offload.run.domain.StepStatus;
 import bg.tues.offload.run.service.CreateRunCommand;
 import bg.tues.offload.run.service.RunDetails;
+import bg.tues.offload.run.service.RunOverview;
 import bg.tues.offload.scheduling.domain.Placement;
 import bg.tues.offload.scheduling.domain.PolicyType;
 import jakarta.validation.Valid;
@@ -104,11 +110,37 @@ final class RunDtos {
 
 	}
 
-	record StepResponse(int seq, StepKind kind, String machine, Set<Integer> requires, SpecDto spec) {
+	/** One try. {@code connectionLost} means silent, not stopped. */
+	record AttemptResponse(int no, String machine, AttemptState state, boolean connectionLost, Instant startedAt,
+			Instant lastSeenUntil, Instant endedAt, Integer exitCode, String detail) {
 
-		static StepResponse from(Step step) {
-			return new StepResponse(step.getSeq(), step.getKind(), step.getMachine(), step.getRequires(),
-					SpecDto.from(step.getSpec()));
+		static AttemptResponse from(Attempt attempt, StepStatus stepStatus) {
+			return new AttemptResponse(attempt.getNo(), attempt.getMachine(), attempt.getState(),
+					attempt.isActive() && stepStatus == StepStatus.CONNECTION_LOST, attempt.getStartedAt(),
+					attempt.getLeaseUntil(), attempt.getEndedAt(), attempt.getExitCode(), attempt.getDetail());
+		}
+
+	}
+
+	record StepResponse(int seq, StepKind kind, String machine, StepStatus status, Integer stepsAhead,
+			Set<Integer> requires, SpecDto spec, List<AttemptResponse> attempts) {
+
+		static StepResponse from(Step step, RunDetails details) {
+			StepStatus status = details.progress().stepStatus(step.getSeq());
+			return new StepResponse(step.getSeq(), step.getKind(), step.getMachine(), status,
+					details.stepsAhead().get(step.getSeq()), step.getRequires(), SpecDto.from(step.getSpec()),
+					details.attempts().stream().filter(attempt -> attempt.getSeq() == step.getSeq())
+							.map(attempt -> AttemptResponse.from(attempt, status)).toList());
+		}
+
+	}
+
+	/** Download the bytes from {@code /objects/{sha}/content}. */
+	record ResultResponse(int seq, int attempt, String name, ResultKind kind, String sha) {
+
+		static ResultResponse from(Result result) {
+			return new ResultResponse(result.getId().getSeq(), result.getId().getNo(), result.getName(), result.getKind(),
+					result.getSha());
 		}
 
 	}
@@ -126,7 +158,8 @@ final class RunDtos {
 	/** {@code placements} is filled only in the response that created the run. */
 	record RunResponse(UUID id, String projectId, String snapshotId, String goal, ResultMode resultMode,
 			RunStatus status, String requestedBy, UUID requestKey, Instant createdAt, String approvedBy,
-			Instant approvedAt, List<StepResponse> steps, List<PlacementResponse> placements) {
+			Instant approvedAt, String cancelRequestedBy, Instant cancelRequestedAt, boolean safeToDisconnect,
+			List<StepResponse> steps, List<ResultResponse> results, List<PlacementResponse> placements) {
 
 		static RunResponse from(RunDetails details) {
 			return from(details, List.of());
@@ -135,9 +168,11 @@ final class RunDtos {
 		static RunResponse from(RunDetails details, List<Placement> placements) {
 			Run run = details.run();
 			return new RunResponse(run.getId().getId(), run.getSnapshot().getProjectId(), run.getSnapshot().getId(),
-					run.getGoal(), run.getResultMode(), run.getStatus(), run.getRequestedBy(), run.getRequestKey(),
-					run.getCreatedAt(), run.getApprovedBy(), run.getApprovedAt(),
-					details.steps().stream().map(StepResponse::from).toList(),
+					run.getGoal(), run.getResultMode(), details.progress().status(), run.getRequestedBy(),
+					run.getRequestKey(), run.getCreatedAt(), run.getApprovedBy(), run.getApprovedAt(),
+					run.getCancelRequestedBy(), run.getCancelRequestedAt(), details.safeToDisconnect(),
+					details.steps().stream().map(step -> StepResponse.from(step, details)).toList(),
+					details.results().stream().map(ResultResponse::from).toList(),
 					placements.stream().map(PlacementResponse::from).toList());
 		}
 
@@ -146,9 +181,10 @@ final class RunDtos {
 	record RunSummary(UUID id, String projectId, String snapshotId, String goal, RunStatus status,
 			String requestedBy, Instant createdAt) {
 
-		static RunSummary from(Run run) {
+		static RunSummary from(RunOverview overview) {
+			Run run = overview.run();
 			return new RunSummary(run.getId().getId(), run.getSnapshot().getProjectId(), run.getSnapshot().getId(),
-					run.getGoal(), run.getStatus(), run.getRequestedBy(), run.getCreatedAt());
+					run.getGoal(), overview.progress().status(), run.getRequestedBy(), run.getCreatedAt());
 		}
 
 	}

@@ -38,6 +38,10 @@ public class Step {
 	@Column(nullable = false, updatable = false)
 	private StepSpec spec;
 
+	/** One by default. Only a human retry raises it; the plan itself never changes. */
+	@Column(name = "attempts_allowed", nullable = false)
+	private int attemptsAllowed = 1;
+
 	/** Sequence numbers of the steps that must succeed before this one may start. */
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "dependency", joinColumns = {
@@ -67,6 +71,14 @@ public class Step {
 			}
 			this.requires.add(required);
 		}
+	}
+
+	public void allowAnotherAttempt() {
+		attemptsAllowed++;
+	}
+
+	public int getAttemptsAllowed() {
+		return attemptsAllowed;
 	}
 
 	public StepId getId() {

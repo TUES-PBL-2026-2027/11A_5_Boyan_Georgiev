@@ -47,6 +47,12 @@ public class Run {
 	@Column(name = "approved_at")
 	private Instant approvedAt;
 
+	@Column(name = "cancel_requested_by")
+	private String cancelRequestedBy;
+
+	@Column(name = "cancel_requested_at")
+	private Instant cancelRequestedAt;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -84,6 +90,9 @@ public class Run {
 		if (isApproved()) {
 			throw new IllegalStateException("Run %s was already approved by %s".formatted(id.getId(), approvedBy));
 		}
+		if (isCancelRequested()) {
+			throw new IllegalStateException("Run %s was cancelled".formatted(id.getId()));
+		}
 		if (actor == null || actor.isBlank()) {
 			throw new IllegalArgumentException("Approver must not be blank");
 		}
@@ -98,8 +107,19 @@ public class Run {
 		return approvedAt != null;
 	}
 
-	public RunStatus getStatus() {
-		return isApproved() ? RunStatus.APPROVED : RunStatus.PROPOSED;
+	/**
+	 * Records that someone wants the run stopped. No new step starts after this. A step that is
+	 * already running counts as cancelled only when its machine confirms it. Repeating is harmless.
+	 */
+	public void requestCancel(String actor, Instant at) {
+		if (!isCancelRequested()) {
+			this.cancelRequestedBy = Objects.requireNonNull(actor, "actor");
+			this.cancelRequestedAt = Objects.requireNonNull(at, "at");
+		}
+	}
+
+	public boolean isCancelRequested() {
+		return cancelRequestedAt != null;
 	}
 
 	public RunId getId() {
@@ -136,6 +156,14 @@ public class Run {
 
 	public Instant getApprovedAt() {
 		return approvedAt;
+	}
+
+	public String getCancelRequestedBy() {
+		return cancelRequestedBy;
+	}
+
+	public Instant getCancelRequestedAt() {
+		return cancelRequestedAt;
 	}
 
 	public Instant getCreatedAt() {
