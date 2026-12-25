@@ -1,6 +1,10 @@
 package bg.tues.offload.machine.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,7 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bg.tues.offload.TestcontainersConfiguration;
+import bg.tues.offload.machine.domain.Machine;
+import bg.tues.offload.machine.domain.MachineResources;
+import bg.tues.offload.machine.service.MachineService;
 import com.jayway.jsonpath.JsonPath;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The machine API end to end: HTTP → service → PostgreSQL (Testcontainers). */
 @SpringBootTest
@@ -31,6 +43,12 @@ class MachineApiTests {
 
 	@Autowired
 	private MockMvc mvc;
+
+	@Autowired
+	private MachineService service;
+
+	@Autowired
+	private PlatformTransactionManager transactions;
 
 	@Test
 	void registerHeartbeatAndList() throws Exception {
@@ -97,6 +115,51 @@ class MachineApiTests {
 				.andExpect(status().isBadRequest());
 		mvc.perform(get("/api/workspaces/{ws}/machines/ghost", ws).header("X-Actor", "op-c"))
 				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void aKeyIsForManagersAndIsShownOnce() throws Exception {
+		long ws = createTeam("owner-d");
+		mvc.perform(post("/api/workspaces/{ws}/members", ws).header("X-Actor", "owner-d")
+				.contentType(MediaType.APPLICATION_JSON).content("{\"actor\":\"op-d\",\"role\":\"OPERATOR\"}"));
+		String key = "/api/workspaces/{ws}/machines/gpu/key";
+
+		mvc.perform(post(key, ws).header("X-Actor", "op-d")).andExpect(status().isForbidden());
+		mvc.perform(post("/api/workspaces/{ws}/machines/{name}/key", ws, "bad name").header("X-Actor", "owner-d"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post(key, ws).header("X-Actor", "owner-d")).andExpect(status().isCreated())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.key").value(startsWith(ws + ".gpu.")));
+		mvc.perform(get("/api/workspaces/{ws}/machines/gpu", ws).header("X-Actor", "op-d"))
+				.andExpect(jsonPath("$.hasKey").value(true)).andExpect(jsonPath("$.lastSeen").value(nullValue()))
+				.andExpect(jsonPath("$.key").doesNotExist());
+
+		mvc.perform(delete(key, ws).header("X-Actor", "op-d")).andExpect(status().isForbidden());
+		mvc.perform(delete(key, ws).header("X-Actor", "owner-d")).andExpect(status().isNoContent());
+		mvc.perform(get("/api/workspaces/{ws}/machines/gpu", ws).header("X-Actor", "owner-d"))
+				.andExpect(jsonPath("$.hasKey").value(false));
+	}
+
+	/** The heartbeat read the machine before the pause and is saved after it. */
+	@Test
+	void aHeartbeatAtTheSameMomentDoesNotUndoAPauseOrARemovedKey() throws Exception {
+		long ws = createTeam("owner-e");
+		register(ws, "owner-e");
+		service.issueKey(ws, "owner-e", "desktop");
+		MachineResources busy = new MachineResources(BigDecimal.ONE, 1, List.of(), List.of());
+
+		new TransactionTemplate(transactions).executeWithoutResult(heartbeat -> {
+			service.reportResources(ws, "owner-e", "desktop", busy);
+			CompletableFuture.runAsync(() -> {
+				service.disable(ws, "owner-e", "desktop");
+				service.removeKey(ws, "owner-e", "desktop");
+			}).join();
+		});
+
+		Machine machine = service.get(ws, "owner-e", "desktop");
+		assertThat(machine.getResources().ramFreeMib()).isEqualTo(1);
+		assertThat(machine.isEnabled()).isFalse();
+		assertThat(machine.hasKey()).isFalse();
 	}
 
 	private ResultActions register(long ws, String actor) throws Exception {

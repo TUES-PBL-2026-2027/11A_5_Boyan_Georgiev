@@ -49,12 +49,18 @@ final class MachineDtos {
 			@NotNull @Valid ResourcesRequest resources) {
 	}
 
-	record MachineResponse(String name, boolean enabled, Instant lastSeen, BigDecimal cpuFree, long ramFreeMib,
+	/** The key is a secret of the machine. */
+	record KeyResponse(String key) {
+	}
+
+	/** {@code lastSeen} is null for a machine that has a key but has not reported yet. */
+	record MachineResponse(String name, boolean enabled, boolean hasKey, Instant lastSeen, BigDecimal cpuFree, long ramFreeMib,
 			List<GpuDto> gpus, List<String> environments) {
 
 		static MachineResponse from(Machine machine) {
 			MachineResources resources = machine.getResources();
-			return new MachineResponse(machine.getName(), machine.isEnabled(), machine.getLastSeen(),
+			return new MachineResponse(machine.getName(), machine.isEnabled(), machine.hasKey(),
+					machine.hasReported() ? machine.getLastSeen() : null,
 					resources.cpuFree(), resources.ramFreeMib(),
 					resources.gpus().stream().map(GpuDto::from).toList(), resources.environments());
 		}

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,32 @@ class MachineTests {
 		assertThatThrownBy(() -> new GpuInfo("RTX", -1)).isInstanceOf(IllegalArgumentException.class);
 		assertThat(new MachineResources(BigDecimal.ONE, 0, null, List.of(" java21", "java21", "")).environments())
 				.containsExactly("java21");
+	}
+
+	@Test
+	void onlyTheNewestKeyWorksAndARemovedOneDoesNot() {
+		Machine machine = Machine.expected(new MachineId(1L, "gpu.box"));
+		assertThat(machine.hasReported()).isFalse();
+		assertThat(machine.canAccept(new ResourceRequirements(BigDecimal.ZERO, 0, 0, List.of()), NOW, Duration.ofSeconds(30)))
+				.isFalse();
+
+		MachineKey first = machine.issueKey("boyan");
+		MachineKey second = machine.issueKey("boyan");
+		assertThat(machine.accepts(first)).isFalse();
+		assertThat(machine.accepts(MachineKey.parse(second.text() + "\n"))).isTrue(); // as read from a file
+
+		machine.removeKey();
+		assertThat(machine.accepts(second)).isFalse();
+	}
+
+	@Test
+	void aKeyNamesItsMachineAndNeverPrintsTheSecret() {
+		MachineKey key = MachineKey.create(new MachineId(7L, "gpu.box"));
+
+		assertThat(MachineKey.parse(key.text())).isEqualTo(key);
+		assertThat(key.toString()).isEqualTo("7.gpu.box.***");
+		assertThatThrownBy(() -> MachineKey.parse("7.gpu.short")).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageNotContaining("short");
 	}
 
 	private static MachineResources resources(int cpu, long ramMib) {

@@ -1,18 +1,24 @@
 package bg.tues.offload.machine.web;
 
 import bg.tues.offload.common.web.ApiHeaders;
+import bg.tues.offload.common.web.Identifiers;
 import bg.tues.offload.machine.domain.Machine;
 import bg.tues.offload.machine.domain.ResourceRequirements;
 import bg.tues.offload.machine.service.MachineService;
 import bg.tues.offload.machine.web.MachineDtos.AvailabilityResponse;
+import bg.tues.offload.machine.web.MachineDtos.KeyResponse;
 import bg.tues.offload.machine.web.MachineDtos.MachineResponse;
 import bg.tues.offload.machine.web.MachineDtos.RegisterMachineRequest;
 import bg.tues.offload.machine.web.MachineDtos.ResourcesRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** REST API for the machines of one workspace. {@code X-Actor} names who is acting. */
@@ -69,6 +76,20 @@ class MachineController {
 	MachineResponse enable(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws,
 			@PathVariable String name) {
 		return MachineResponse.from(service.enable(ws, actor, name));
+	}
+
+	/** A new key for this machine, shown only in this answer. The previous key stops working. */
+	@PostMapping("/{name}/key")
+	ResponseEntity<KeyResponse> issueKey(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws,
+			@PathVariable @Pattern(regexp = Identifiers.NAME_PATTERN) String name) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new KeyResponse(service.issueKey(ws, actor, name).text()));
+	}
+
+	@DeleteMapping("/{name}/key")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeKey(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws, @PathVariable String name) {
+		service.removeKey(ws, actor, name);
 	}
 
 	/** E.g. {@code ?cpu=2&ramMib=4096&vramMib=8192&env=java21&env=cuda12}. */

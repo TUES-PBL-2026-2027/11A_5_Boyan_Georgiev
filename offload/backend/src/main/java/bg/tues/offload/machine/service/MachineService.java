@@ -6,6 +6,7 @@ import bg.tues.offload.common.error.NotFoundException;
 import bg.tues.offload.machine.MachineProperties;
 import bg.tues.offload.machine.domain.Machine;
 import bg.tues.offload.machine.domain.MachineId;
+import bg.tues.offload.machine.domain.MachineKey;
 import bg.tues.offload.machine.domain.MachineResources;
 import bg.tues.offload.machine.domain.ResourceRequirements;
 import bg.tues.offload.machine.repository.MachineRepository;
@@ -13,6 +14,7 @@ import bg.tues.offload.workspace.domain.Member;
 import bg.tues.offload.workspace.service.WorkspaceService;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,8 +49,8 @@ public class MachineService {
 	}
 
 	/**
-	 * Heartbeat with the currently free resources. Phase 2 simplification: any member may
-	 * report for a machine; per-machine credentials (machine_credential) come later.
+	 * Heartbeat with the currently free resources. Any member may report from the coordinator's own
+	 * computer. A machine that comes over a network can report only for itself (see MachineDoor).
 	 */
 	@Transactional
 	public Machine reportResources(Long ws, String actor, String name, MachineResources resources) {
@@ -72,6 +74,28 @@ public class MachineService {
 		Machine machine = findMachine(ws, name);
 		machine.enable();
 		return machine;
+	}
+
+	/** Creates the machine if it is new. A second key replaces the first one. */
+	@Transactional
+	public MachineKey issueKey(Long ws, String actor, String name) {
+		requireMachineManager(ws, actor);
+		MachineId id = new MachineId(ws, name);
+		Machine machine = machines.findById(id).orElseGet(() -> machines.save(Machine.expected(id)));
+		return machine.issueKey(actor);
+	}
+
+	/** The machine is cut off at once. Its history stays. */
+	@Transactional
+	public void removeKey(Long ws, String actor, String name) {
+		requireMachineManager(ws, actor);
+		findMachine(ws, name).removeKey();
+	}
+
+	/** The machine that owns this key, or nothing for a wrong or removed one. */
+	@Transactional(readOnly = true)
+	public Optional<Machine> authenticate(MachineKey key) {
+		return machines.findById(new MachineId(key.workspace(), key.machine())).filter(machine -> machine.accepts(key));
 	}
 
 	@Transactional(readOnly = true)

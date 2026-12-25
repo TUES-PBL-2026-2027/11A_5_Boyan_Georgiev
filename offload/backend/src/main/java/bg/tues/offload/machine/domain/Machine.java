@@ -5,11 +5,14 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -19,6 +22,7 @@ import org.hibernate.type.SqlTypes;
  * setters, so the object itself keeps the rules (no negative resources, no going back in time).
  */
 @Entity
+@DynamicUpdate // write only what changed: a heartbeat must not undo a pause or a removed key sent at the same moment
 @Table(name = "machine")
 public class Machine {
 
@@ -47,6 +51,13 @@ public class Machine {
 	@Column(nullable = false)
 	private List<String> environments = new ArrayList<>();
 
+	/** SHA-256 of the machine's key, or {@code null} if it has none. */
+	@Column(name = "key_hash")
+	private String keyHash;
+
+	@Column(name = "key_created_by")
+	private String keyCreatedBy;
+
 	/** Required by JPA; use {@link #Machine(MachineId, MachineResources, Instant)} in code. */
 	protected Machine() {
 	}
@@ -57,6 +68,43 @@ public class Machine {
 		this.enabled = true;
 		this.lastSeen = Objects.requireNonNull(registeredAt, "registeredAt");
 		apply(resources);
+	}
+
+	/** A machine that is expected but has not reported yet: it has no resources and counts as silent. */
+	public static Machine expected(MachineId id) {
+		return new Machine(id, new MachineResources(BigDecimal.ZERO, 0, List.of(), List.of()), Instant.EPOCH);
+	}
+
+	public boolean hasReported() {
+		return lastSeen.isAfter(Instant.EPOCH);
+	}
+
+	/** Gives the machine a new key; the old one stops working. The returned value is not kept anywhere. */
+	public MachineKey issueKey(String actor) {
+		MachineKey key = MachineKey.create(id);
+		keyHash = key.hash();
+		keyCreatedBy = Objects.requireNonNull(actor, "actor");
+		return key;
+	}
+
+	public void removeKey() {
+		keyHash = null;
+		keyCreatedBy = null;
+	}
+
+	public boolean hasKey() {
+		return keyHash != null;
+	}
+
+	/** Compares in constant time, so the answer does not reveal how much of the key was right. */
+	public boolean accepts(MachineKey key) {
+		return keyHash != null && MessageDigest.isEqual(keyHash.getBytes(StandardCharsets.US_ASCII),
+				key.hash().getBytes(StandardCharsets.US_ASCII));
+	}
+
+	/** Who connected the machine. It works in the workspace only while this person is a member. */
+	public String getKeyCreatedBy() {
+		return keyCreatedBy;
 	}
 
 	/**
