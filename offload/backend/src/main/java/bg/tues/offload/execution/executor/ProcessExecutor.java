@@ -5,6 +5,7 @@ import bg.tues.offload.run.domain.StepKind;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -16,7 +17,8 @@ import java.util.stream.Stream;
  */
 public class ProcessExecutor implements StepExecutor {
 
-	private static final List<String> INHERITED = List.of("PATH", "LANG", "LC_ALL", "SystemRoot", "PATHEXT");
+	private static final List<String> INHERITED = List.of("PATH", "LANG", "LC_ALL", "TEMP", "TMP", "TMPDIR",
+			"SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT");
 	private static final Duration GRACE = Duration.ofSeconds(3);
 
 	private volatile Process running;
@@ -32,7 +34,12 @@ public class ProcessExecutor implements StepExecutor {
 		if (work.spec().command().isEmpty()) {
 			return StepOutcome.failed("The step has no command");
 		}
-		return run(work.spec().command(), Map.of("HOME", work.home().toString()), work);
+		return run(work.spec().command(), homeAt(work.home().toString()), work);
+	}
+
+	/** The home folder has a different name on Windows; setting both is harmless everywhere. */
+	static Map<String, String> homeAt(String folder) {
+		return Map.of("HOME", folder, "USERPROFILE", folder);
 	}
 
 	/** Shared with {@link AgentExecutor}, which builds a different command. */
@@ -42,7 +49,8 @@ public class ProcessExecutor implements StepExecutor {
 		ProcessBuilder builder = new ProcessBuilder(command).directory(work.directory().toFile())
 				.redirectErrorStream(true).redirectOutput(work.log().toFile());
 		Map<String, String> variables = builder.environment();
-		variables.keySet().retainAll(INHERITED); // tokens and passwords of the owner are not passed on
+		// Tokens and passwords of the owner are not passed on. Windows spells names as it likes ("Path").
+		variables.keySet().removeIf(name -> !INHERITED.contains(name.toUpperCase(Locale.ROOT)));
 		variables.putAll(environment);
 		Process process;
 		try {

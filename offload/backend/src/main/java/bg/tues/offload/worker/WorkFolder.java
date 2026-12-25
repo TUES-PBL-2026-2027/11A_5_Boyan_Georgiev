@@ -47,7 +47,7 @@ class WorkFolder {
 	}
 
 	private void place(String sha, String relative, CoordinatorClient coordinator) throws IOException, UnreachableException, InterruptedException {
-		Path target = files().resolve(ProjectPath.requireRelative(relative)); // checked again: never trust the sender
+		Path target = inside(relative);
 		Path cached = cache.resolve(sha.substring(0, 2)).resolve(sha);
 		if (!Files.exists(cached)) {
 			Files.createDirectories(cached.getParent());
@@ -75,9 +75,18 @@ class WorkFolder {
 		return root.resolve("log.txt");
 	}
 
+	/** Checked again here: never trust the sender. On Windows "C:/x" looks relative but is not. */
+	private Path inside(String relative) {
+		Path path = files().resolve(ProjectPath.requireRelative(relative)).normalize();
+		if (!path.startsWith(files().normalize())) {
+			throw new IllegalArgumentException("Path '%s' leaves the working folder".formatted(relative));
+		}
+		return path;
+	}
+
 	/** A promised output, only if it is a real file inside the folder (not a link to somewhere else). */
 	Path output(String name) throws IOException {
-		Path file = files().resolve(ProjectPath.requireRelative(name));
+		Path file = inside(name);
 		if (!Files.isRegularFile(file) || !file.toRealPath().startsWith(files().toRealPath())) {
 			return null;
 		}

@@ -67,7 +67,7 @@ class ProcessExecutorTests {
 
 		assertThat(Files.readAllLines(temp.resolve("log.txt")))
 				.contains("HOME=" + temp.resolve("home"))
-				.allMatch(line -> line.matches("(PATH|LANG|LC_ALL|HOME|PWD|SHLVL|_)=.*"));
+				.allMatch(line -> line.matches("(PATH|LANG|LC_ALL|TMPDIR|TEMP|TMP|HOME|USERPROFILE|PWD|SHLVL|_)=.*"));
 	}
 
 	@Test

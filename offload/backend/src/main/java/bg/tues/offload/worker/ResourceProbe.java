@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -90,9 +91,9 @@ class ResourceProbe {
 	}
 
 	private static boolean isInstalled(String tool) {
-		String path = System.getenv().getOrDefault("PATH", "");
+		String path = Objects.requireNonNullElse(System.getenv("PATH"), "");
 		return Arrays.stream(path.split(File.pathSeparator)).filter(folder -> !folder.isBlank())
-				.anyMatch(folder -> Files.isExecutable(Path.of(folder, tool)));
+				.anyMatch(folder -> Files.isExecutable(Path.of(folder, tool)) || Files.isExecutable(Path.of(folder, tool + ".exe")));
 	}
 
 }

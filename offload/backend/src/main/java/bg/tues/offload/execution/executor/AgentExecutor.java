@@ -4,7 +4,6 @@ import bg.tues.offload.run.domain.StepKind;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Gives the step to an AI coding agent that is installed on the machine, for example
@@ -34,7 +33,7 @@ public class AgentExecutor implements StepExecutor {
 		List<String> command = new ArrayList<>(agentCommand);
 		command.add(prompt(work));
 		// The agent needs its own login, which lives in the owner's home folder.
-		return process.run(command, Map.of("HOME", System.getProperty("user.home")), work);
+		return process.run(command, ProcessExecutor.homeAt(System.getProperty("user.home")), work);
 	}
 
 	@Override
