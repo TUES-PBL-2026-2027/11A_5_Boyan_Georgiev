@@ -3,8 +3,11 @@ package bg.tues.offload.worker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import bg.tues.offload.machine.domain.MachineId;
+import bg.tues.offload.machine.domain.MachineKey;
 import bg.tues.offload.run.domain.ResultKind;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +27,21 @@ class WorkerConfigTests {
 		assertThat(config.environments()).containsExactly("cuda12", "d4");
 		assertThat(config.agentCommand()).containsExactly("claude", "-p");
 		assertThat(config.allows("anything")).isTrue();
+	}
+
+	@Test
+	void aKeySaysWhoTheMachineIs(@TempDir Path folder) throws Exception {
+		MachineKey key = MachineKey.create(new MachineId(7L, "gpu"));
+		Path file = Files.writeString(folder.resolve("machine.key"), key.text() + "\n");
+
+		WorkerConfig config = WorkerConfig.parse("--key-file=" + file);
+
+		assertThat(config.key()).isEqualTo(key);
+		assertThat(config.workspace()).isEqualTo(7);
+		assertThat(config.name()).isEqualTo("gpu");
+		assertThat(config.server()).isEqualTo(URI.create("http://localhost:8081"));
+		assertThatIllegalArgumentException().isThrownBy(() -> WorkerConfig.parse("--key-file=" + file, "--name=other"));
+		assertThatIllegalArgumentException().isThrownBy(() -> WorkerConfig.parse("--key-file=" + folder.resolve("none")));
 	}
 
 	@Test

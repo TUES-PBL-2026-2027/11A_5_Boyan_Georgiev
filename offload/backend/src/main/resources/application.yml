@@ -24,8 +24,8 @@ spring:
     locations: classpath:db/migration
 
 server:
-  # Only this computer by default. There is no real authentication yet and approved runs execute
-  # commands, so do not open the port to a network until machines and people have credentials.
+  # Only this computer by default. People do not prove who they are here and approved runs execute
+  # commands, so do not open this port to a network. Machines have their own port with keys (below).
   address: ${OFFLOAD_BIND:127.0.0.1}
   port: ${OFFLOAD_PORT:8080}
 
@@ -42,6 +42,8 @@ offload:
   machines:
     # A machine that has not sent a heartbeat for this long gets no new work.
     stale-after: ${OFFLOAD_MACHINE_STALE_AFTER:30s}
+    # Second port, only for paired machines. offload-link leads here. It needs a machine key.
+    door-port: ${OFFLOAD_MACHINE_PORT:8082}
   storage:
     # Contents of uploaded files and results, named by SHA-256.
     directory: ${OFFLOAD_STORAGE:data/objects}

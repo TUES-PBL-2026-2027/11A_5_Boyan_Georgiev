@@ -165,6 +165,17 @@ public class ExecutionService {
 		attempt.finish(AttemptState.EXPIRED, null, "Confirmed as stopped by " + actor, clock.instant());
 	}
 
+	@Transactional(readOnly = true)
+	public boolean holdsStep(Long ws, String machineName) {
+		return attempts.findByIdWsAndMachineAndState(ws, machineName, AttemptState.ACTIVE).isPresent();
+	}
+
+	/** A machine may read only the files of the step it holds, not everything in the workspace. */
+	@Transactional(readOnly = true)
+	public boolean needsObject(Long ws, String machineName, String sha) {
+		return attempts.isNeededNow(ws, machineName, sha);
+	}
+
 	private Assignment assignmentOf(Attempt attempt) {
 		AttemptId id = attempt.getId();
 		StepId stepId = new StepId(new RunId(id.getWs(), id.getRunId()), id.getSeq());

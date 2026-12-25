@@ -53,7 +53,7 @@ class MachineServiceTests {
 	@BeforeEach
 	void setUp() {
 		service = new MachineService(machines, workspaces, Clock.fixed(NOW, ZoneOffset.UTC),
-				new MachineProperties(Duration.ofSeconds(30)));
+				new MachineProperties(Duration.ofSeconds(30), 0));
 	}
 
 	@Test

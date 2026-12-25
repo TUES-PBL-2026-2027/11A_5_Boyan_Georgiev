@@ -159,7 +159,7 @@ class WorkerEndToEndTests {
 	}
 
 	private void start(String name, StepExecutor executor) throws Exception {
-		WorkerConfig config = new WorkerConfig(URI.create("http://localhost:" + port), ws, name, "boyan", temp.resolve(name),
+		WorkerConfig config = new WorkerConfig(URI.create("http://localhost:" + port), ws, name, "boyan", null, temp.resolve(name),
 				List.of(), List.of(), List.of(), Duration.ofMillis(100), Duration.ofMillis(200));
 		Worker worker = new Worker(config, List.of(executor));
 		workers.add(worker);

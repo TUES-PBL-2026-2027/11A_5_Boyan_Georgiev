@@ -67,7 +67,7 @@ class CoordinatorClient {
 			send("PUT", "/machines/%s/resources".formatted(config.name()), resources);
 		}
 		catch (RefusedException ex) {
-			if (ex.status() != 404) {
+			if (ex.status() != 404 || config.key() != null) { // a machine with a key is already registered
 				throw ex;
 			}
 			send("POST", "/machines", Map.of("name", config.name(), "resources", resources));
@@ -113,9 +113,10 @@ class CoordinatorClient {
 	}
 
 	private HttpRequest.Builder request(String path) {
-		return HttpRequest.newBuilder(URI.create("%s/api/workspaces/%d%s".formatted(
-				config.server().toString().replaceAll("/+$", ""), config.workspace(), path)))
-				.header(ApiHeaders.ACTOR, config.actor());
+		HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("%s/api/workspaces/%d%s".formatted(
+				config.server().toString().replaceAll("/+$", ""), config.workspace(), path)));
+		return config.key() == null ? request.header(ApiHeaders.ACTOR, config.actor())
+				: request.header("Authorization", "Bearer " + config.key().text());
 	}
 
 	private <T> HttpResponse<T> exchange(HttpRequest request, HttpResponse.BodyHandler<T> handler)

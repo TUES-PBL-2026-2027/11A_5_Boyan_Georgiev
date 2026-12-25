@@ -1,4 +1,6 @@
 # Loaded on top of the main application.yml, only in tests.
 offload:
+  machines:
+    door-port: 0 # any free one, so tests do not collide with a running coordinator
   storage:
     directory: target/test-objects

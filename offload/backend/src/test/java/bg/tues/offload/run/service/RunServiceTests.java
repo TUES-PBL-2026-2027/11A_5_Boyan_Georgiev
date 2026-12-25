@@ -103,7 +103,7 @@ class RunServiceTests {
 		DurationHistory noHistory = (ws, machine, profile, limit) -> List.of();
 		SchedulerService scheduler = new SchedulerService(
 				List.of(new ManualPolicy(), new ResourceBasedPolicy(), new EstimatedTimePolicy(noHistory)), machines,
-				clock, new MachineProperties(Duration.ofSeconds(30)));
+				clock, new MachineProperties(Duration.ofSeconds(30), 0));
 		service = new RunService(runs, steps, attempts, results, projects, scheduler, workspaces, clock);
 	}
 
