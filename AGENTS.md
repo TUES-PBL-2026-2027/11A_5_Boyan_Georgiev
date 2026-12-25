@@ -16,7 +16,7 @@
 | Път | Съдържание |
 |---|---|
 | `offload/README.md` | Входна точка към цялата документация (Спецификация 1.3, 22.12.2026) |
-| `offload/docs/decisions.md` | Всички продуктови решения 11–20 и 23–39 с критерии за приемане (35–39 са от Фаза 2) |
+| `offload/docs/decisions.md` | Всички продуктови решения 11–20 и 23–46 с критерии за приемане (35–46 са от Фаза 2) и отворените въпроси |
 | `offload/docs/OffLoad-Product-Brief-v0.1.md` | Решения 1–10 (изходна концепция) |
 | `offload/docs/engineering.md` | Техническа спецификация: C1, протокол за предаване, алгоритъм за избор на машина, състояния, права, **какво липсва в схемата** |
 | `offload/docs/OffLoad-PRD.md` | PRD с критерии за приемане F01–F34 |
@@ -56,6 +56,7 @@ OffLoad прави компютрите на потребителя да изг�
 
 ## 4. Архитектура и ключови решения
 
+- **Сега: координатор + изпълнители (решение 40).** Един Spring Boot + PostgreSQL координатор, а всяка машина сама взима работа от него. C1 остава крайната цел.
 - **C1 — Pure Peer-to-Peer (решение 11).** Всяка машина има собствен агент, опашка и история. Няма задължителен централен сървър, регистрация или интернет. C2 (централен координатор) и C3 (Raft/кворум) са отхвърлени за прототипа.
 - **Основно правило:** загубата на връзка **не** означава прекратяване на изпълнението. Не пускай дублиращо изпълнение на друга машина само защото връзката е паднала.
 - **Статуси на задача:** Preparing → Transferring → Accepted → Queued → Running → (Connection lost / Checkpointed) → Completed / Failed / Cancelled. Индикаторът **„Safe to disconnect“** се показва, когато всички нужни машини са приели работата.
@@ -108,11 +109,11 @@ RunService { createRun(), approveRun(), cancelRun(), retryRun() }
 | 23.12 | ✅ Domain models, repositories, workspace и machine services | Управление на машини и ресурси |
 | 24.12 | ✅ Projects, snapshots, runs, steps, dependencies (направено на 25.12) | Създаване и валидиране на задачи |
 | 25.12 | ✅ Scheduling engine (SchedulingPolicy) и resource management | Автоматично разпределение |
-| 26.12 | Execution engine, queue, retries, cancellation | Работещ жизнен цикъл на задача |
-| 27.12 | Integration tests (Testcontainers), OpenAPI, edge cases | Завършен и проверен backend |
+| 26.12 | ✅ Execution engine, queue, retries, cancellation | Работещ жизнен цикъл на задача (направено на 25.12) |
+| 27.12 | ✅ Integration tests (Testcontainers), OpenAPI, edge cases | Завършен и проверен backend (направено на 25.12) |
 | 28.12 | Финален преглед, README за стартиране, резерв | Линк към repo-то в Classroom |
 
-Кодът е в `offload/backend/` (Maven проект), отделно от документацията. Пакетите са под `bg.tues.offload`: `common`, `workspace`, `machine`, `project`, `run`, `scheduling`, `execution`, всеки с подпакети `domain/repository/service/web`, когато се появят класове.
+Кодът е в `offload/backend/` (Maven проект), отделно от документацията. Пакетите са под `bg.tues.offload`: `common`, `workspace`, `machine`, `project`, `run`, `scheduling`, `execution`, `worker`, всеки с подпакети `domain/repository/service/web`, когато се появят класове.
 
 ### Извън обхвата до 28.12
 
@@ -123,7 +124,8 @@ Desktop UI и дизайн · реален P2P networking и NAT traversal · и
 1. ✅ Стекът е потвърден. ✅ Setup-ът (Spring Boot, Docker Compose, Flyway V1, пакети, тестове) е направен.
 2. ✅ 23.12: `workspace` (пространства, членове, роли, решения 35–36) и `machine` (регистрация, heartbeat, включване/изключване, `Machine.canAccept`) са готови с REST и 46 зелени теста. Общото е в `common`: `GlobalExceptionHandler` (RFC 9457), `ApiHeaders.ACTOR` (`X-Actor`, временно вместо автентикация), `ClockConfig`.
 3. ✅ 24–25.12 (направено на 25.12): `project` (проекти, обекти по SHA-256, неизменими snapshots с проверка на пътищата), `run` (`createRun` с валидиране на графа и идемпотентен `requestKey`, `approveRun`, видимост по роли; решения 37–38) и `scheduling` (`SchedulingPolicy` с `ManualPolicy`, `ResourceBasedPolicy`, `EstimatedTimePolicy`, общ базов клас `AutomaticPolicy`, `SchedulerService`; решение 39). 110 зелени теста.
-   Следва 26.12: пакет `execution`. Опити (`attempt`) с lease, опашка с един активен слот на машина, `StepExecutor` (`ProcessExecutor`, `AgentExecutor`), повторение като нов опит, `cancelRun` (нужна е миграция `V2` с `cancel_requested_at`), изтичане на lease без автоматично дублиране на друга машина. При старт на стъпка ресурсите се проверяват отново (`Machine.canAccept`), защото изборът при предлагане не е резервация. `RunStatus` трябва да се извежда и от опитите.
+   ✅ 26–27.12 (направено на 25.12): миграция `V2`, `execution` (`claim`, `renew`, `complete`, `confirm-stopped`; `StepExecutor` с `ProcessExecutor` и `AgentExecutor`), `cancelRun` и `retryRun`, изведени състояния (`RunProgress`), съхранение на файлове по хеш, `worker` (изпълнителят на всяка машина, `java -jar ... worker`), Swagger UI. Решения 40–46. 146 зелени теста, вкл. истински изпълнител през HTTP. Проверено на живо и при спрян координатор.
+   Остава за backend-а: автентикация и ключове на машините (преди отваряне към мрежа, решение 46), правила за папки (F04, таблицата `sync_rule` още няма код), `plan_digest`.
 4. Продължи по плана по дни с отделен commit за всеки завършен и тестван модул.
 5. Преди 28.12: README с инструкции за стартиране (`docker compose up`, `mvn test`), Swagger UI, зелени тестове. Боян предава URL-а в Classroom.
 6. След 28.12: върни се към техническия стек на desktop/P2P частта (networking, execution engine, context engine, AI architecture, security, design system), според `docs/chatgpt-context.md`.

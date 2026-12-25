@@ -9,6 +9,7 @@ Spring Boot услуга с бизнес логиката на OffLoad (ПБО, 
 | База данни | PostgreSQL 18 (локално през Docker Compose) |
 | Миграции | Flyway (`src/main/resources/db/migration`) |
 | Build | Maven през wrapper-а `./mvnw` (не е нужно Maven да е инсталиран) |
+| Документация на API | OpenAPI + Swagger UI (springdoc) |
 | Тестове | JUnit 5 + Testcontainers (истински PostgreSQL в Docker) |
 
 ## Изисквания
@@ -32,6 +33,35 @@ docker compose up -d --wait
 # 3. Проверка
 curl http://localhost:8080/actuator/health      # → "status":"UP"
 ```
+
+Интерактивната документация на всички заявки е на http://localhost:8080/swagger-ui.html.
+
+### Изпълнител (worker)
+
+Изпълнителят е същият jar, пуснат с думата `worker`. Той отчита ресурсите на машината, взима одобрените за нея стъпки, изпълнява ги и връща резултата. Няма нужда от база данни.
+
+```bash
+./mvnw package -DskipTests
+java -jar target/offload-backend-*.jar worker --workspace=1 --actor=boyan --name=laptop
+```
+
+| Настройка | Значение |
+|---|---|
+| `--workspace`, `--actor` | Задължителни: в кое пространство и от чие име. Първата регистрация на машина изисква owner или admin |
+| `--server` | Адрес на координатора, по подразбиране `http://localhost:8080` |
+| `--name` | Име на машината, по подразбиране името на компютъра |
+| `--data` | Папка за кеш и работа, по подразбиране `~/.offload/worker` |
+| `--environments=cuda12,d4` | Допълнителни среди. `python3`, `java`, `node`, `docker` и други се откриват сами |
+| `--profiles=a,b` | Изпълнява само тези профили |
+| `--agent="claude -p"` | Команда за AI стъпки. Без нея те се отказват |
+
+Правила:
+
+- Програмата работи в нова папка с файловете на версията. Резултатите от предишните стъпки са в `inputs/<номер>/<име>`.
+- Всичко отпечатано се връща като `log.txt`. Ако обещан изход липсва, стъпката е провалена.
+- При изгубена връзка работата продължава, а резултатът се предава, когато координаторът се върне.
+- При рестарт на изпълнителя прекъснатата стъпка се отчита като провалена и не се пуска сама втори път.
+- **Процесът има правата на потребителя, който е пуснал изпълнителя (решение 45).** Одобрявай само планове, на които вярваш.
 
 Спиране: `Ctrl+C` за приложението и `docker compose down` за базата. `docker compose down -v` изтрива и данните.
 
@@ -59,6 +89,9 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `OFFLOAD_DB_USER` / `OFFLOAD_DB_PASSWORD` | `offload` / `offload` |
 | `OFFLOAD_PORT` | `8080` |
 | `OFFLOAD_MACHINE_STALE_AFTER` | `30s` (след колко време без heartbeat машината не получава нова работа) |
+| `OFFLOAD_BIND` | `127.0.0.1`. Не го отваряй към мрежа, докато няма автентикация (решение 46) |
+| `OFFLOAD_STORAGE` | `data/objects` (съдържанието на файловете) |
+| `OFFLOAD_LEASE` | `60s` (след колко време мълчание стъпката се показва като `CONNECTION_LOST`) |
 | `OFFLOAD_DB_PORT` (за `docker compose`) | `5433` |
 
 Порт 5433 е избран, за да не се засича с друг локален PostgreSQL на 5432 (например от упражненията по БД).
@@ -81,13 +114,36 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `POST /api/workspaces/{ws}/projects` | Създава проект (`id` като `vision`, `name`) | owner, admin |
 | `GET /api/workspaces/{ws}/projects`, `.../projects/{id}` | Проектите | член |
 | `POST /api/workspaces/{ws}/objects` | Регистрира съдържание на файл (`sha` = SHA-256, `byteCount`, `locator`). Повторение със същия размер връща 200, с различен 409 | член |
+| `PUT .../objects/{sha}/content`, `GET .../objects/{sha}/content` | Качва и сваля съдържание. Хешът се проверява при качване | член |
+| `POST .../objects/missing` | От списък с хешове връща тези, чието съдържание още липсва | член |
 | `POST .../projects/{id}/snapshots` | Неизменима версия (`id` като `S17`, `files[{path, sha}]`). Пътищата са относителни, без `..`. Всеки `sha` трябва да е регистриран, иначе 422 | член |
 | `GET .../projects/{id}/snapshots`, `.../snapshots/{sid}` | Версиите (най-новата първа) и файловете на една версия | член |
 | `POST /api/workspaces/{ws}/runs` | Предлага задача: `projectId`, `snapshotId`, `requestKey` (UUID), `goal`, `resultMode` (`ARTIFACTS`/`PATCH`/`APPLY`), `steps[{seq, kind, machine, requires[], spec}]`, `policy` (`ESTIMATED_TIME` по подразбиране или `RESOURCE_BASED`). `machine` е по избор. Отговорът 201 съдържа `placements`: коя машина и защо. Повторение със същия ключ връща 200 (решение 38) | член |
 | `GET /api/workspaces/{ws}/runs`, `.../runs/{id}` | Задачите (най-новата първа) и една задача със стъпките ѝ | операторът своите, owner/admin всички (решение 37) |
 | `POST .../runs/{id}/approve` | Одобрява задачата. Само след това стъпките могат да започнат (trigger `check_dispatch`) | заявителят, owner, admin |
+| `POST .../runs/{id}/cancel` | Иска спиране. Чакащите стъпки отпадат веднага, работещата след потвърждение от машината | заявителят, owner, admin |
+| `POST .../runs/{id}/retry` | Разрешава нов опит за провалените стъпки | заявителят, owner, admin |
+| `POST .../runs/{id}/steps/{seq}/confirm-stopped` | Човек потвърждава, че процесът на замлъкнала машина е спрял | заявителят, owner, admin |
+| `POST .../machines/{name}/claim` | Машината взима следващата си стъпка (`claimKey`). 204, ако няма | член (изпълнителят) |
+| `POST .../runs/{id}/steps/{seq}/attempts/{no}/renew`, `.../complete` | „Още работя“ и предаване на резултата | държателят на `claimKey` |
 
 Графът на задачата е валиден, когато номерата на стъпките са уникални и всяка зависимост сочи към съществуваща **по-ранна** стъпка. Така цикъл е невъзможен (същото правило като `CHECK (requires_seq < seq)` в схемата). Всички грешки в графа се връщат наведнъж в `detail`.
+
+### Състояния (решения 42–44)
+
+Състоянията се извеждат от одобрението, отмяната и опитите при всяко четене. Не се записват отделно.
+
+| Стъпка | Значение |
+|---|---|
+| `PROPOSED` | Чака одобрение от човек |
+| `WAITING` | Чака резултат от по-ранна стъпка |
+| `QUEUED` | Готова е и чака машината. `stepsAhead` е мястото в опашката |
+| `RUNNING` | Машината работи и се обажда |
+| `CONNECTION_LOST` | Машината мълчи. Програмата може още да работи |
+| `SUCCEEDED`, `FAILED`, `CANCELLED` | Край |
+| `BLOCKED` | По-ранна стъпка се е провалила |
+
+Задачата е `PROPOSED`, `QUEUED`, `RUNNING`, `CANCELLING`, `COMPLETED`, `FAILED` или `CANCELLED`. `safeToDisconnect` показва дали подаващият лаптоп може да се изключи.
 
 ### Избор на машина (решение 39)
 
@@ -123,10 +179,11 @@ offload/backend
     │   ├── project/       проекти, snapshots, файлове, sync правила
     │   ├── run/           задачи (run), стъпки, зависимости, одобрение
     │   ├── scheduling/    избор на машина: domain, policy (SchedulingPolicy и трите стратегии), service
-    │   └── execution/     опити, опашка, StepExecutor, резултати
+    │   ├── execution/     взимане на стъпка, подновяване, предаване; executor/ = StepExecutor (процес, AI агент)
+    │   └── worker/        програмата на всяка машина (чиста Java, без Spring)
     ├── main/resources
     │   ├── application.yml
-    │   └── db/migration/V1__initial_schema.sql   схемата от Фаза 1
+    │   └── db/migration/V1 = схемата от Фаза 1, V2 = изпълнение
     └── test/java/bg/tues/offload                  тестове
 ```
 
