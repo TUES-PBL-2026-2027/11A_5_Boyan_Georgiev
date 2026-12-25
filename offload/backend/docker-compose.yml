@@ -11,7 +11,8 @@ services:
       POSTGRES_USER: offload
       POSTGRES_PASSWORD: offload   # development only
     ports:
-      - "${OFFLOAD_DB_PORT:-5433}:5432"
+      # only this computer: the password above is not a secret
+      - "127.0.0.1:${OFFLOAD_DB_PORT:-5433}:5432"
     volumes:
       - offload_pgdata:/var/lib/postgresql
     healthcheck:
