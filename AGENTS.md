@@ -1,7 +1,7 @@
 # AGENTS.md — OffLoad (TUES PBL 2026-2027)
 
 Насоки за всеки AI агент (Claude Code, Codex и др.), който продължава работата по това хранилище.
-Последна актуализация: **25.12.2026**.
+Последна актуализация: **26.12.2026**.
 
 ## 1. Какво е това хранилище
 
@@ -125,7 +125,8 @@ Desktop UI и дизайн · реален P2P networking и NAT traversal · и
 2. ✅ 23.12: `workspace` (пространства, членове, роли, решения 35–36) и `machine` (регистрация, heartbeat, включване/изключване, `Machine.canAccept`) са готови с REST и 46 зелени теста. Общото е в `common`: `GlobalExceptionHandler` (RFC 9457), `ApiHeaders.ACTOR` (`X-Actor`, временно вместо автентикация), `ClockConfig`.
 3. ✅ 24–25.12 (направено на 25.12): `project` (проекти, обекти по SHA-256, неизменими snapshots с проверка на пътищата), `run` (`createRun` с валидиране на графа и идемпотентен `requestKey`, `approveRun`, видимост по роли; решения 37–38) и `scheduling` (`SchedulingPolicy` с `ManualPolicy`, `ResourceBasedPolicy`, `EstimatedTimePolicy`, общ базов клас `AutomaticPolicy`, `SchedulerService`; решение 39). 110 зелени теста.
    ✅ 26–27.12 (направено на 25.12): миграция `V2`, `execution` (`claim`, `renew`, `complete`, `confirm-stopped`; `StepExecutor` с `ProcessExecutor` и `AgentExecutor`), `cancelRun` и `retryRun`, изведени състояния (`RunProgress`), съхранение на файлове по хеш, `worker` (изпълнителят на всяка машина, `java -jar ... worker`), Swagger UI. Решения 40–46. 146 зелени теста, вкл. истински изпълнител през HTTP. Проверено на живо и при спрян координатор.
-   Остава за backend-а: автентикация и ключове на машините (преди отваряне към мрежа, решение 46), правила за папки (F04, таблицата `sync_rule` още няма код), `plan_digest`.
+   ✅ 26.12: ключ за всяка машина и отделен порт 8082 само за изпълнители (решение 49), поправки за Windows. 162 зелени теста.
+   Остава за backend-а: вход за хора (преди отваряне на 8080 към мрежа, решение 46), правила за папки (F04, таблицата `sync_rule` още няма код), `plan_digest`.
 4. Продължи по плана по дни с отделен commit за всеки завършен и тестван модул.
 5. Преди 28.12: README с инструкции за стартиране (`docker compose up`, `mvn test`), Swagger UI, зелени тестове. Боян предава URL-а в Classroom.
 6. След 28.12: върни се към техническия стек на desktop/P2P частта (networking, execution engine, context engine, AI architecture, security, design system), според `docs/chatgpt-context.md`.

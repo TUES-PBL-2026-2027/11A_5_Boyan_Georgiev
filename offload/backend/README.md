@@ -45,9 +45,16 @@ curl http://localhost:8080/actuator/health      # → "status":"UP"
 java -jar target/offload-backend-*.jar worker --workspace=1 --actor=boyan --name=laptop
 ```
 
+На друг компютър машината се представя със свой ключ (решение 49). Създай го с `POST .../machines/{name}/key`, запиши го там във файл и пусни:
+
+```bash
+java -jar offload-backend.jar worker --key-file=machine.key
+```
+
 | Настройка | Значение |
 |---|---|
-| `--workspace`, `--actor` | Задължителни: в кое пространство и от чие име. Първата регистрация на машина изисква owner или admin |
+| `--key-file` | Файл с ключа. Заменя `--workspace`, `--actor` и `--name`. Адресът по подразбиране става `http://localhost:8081`, където стига тунелът от другата машина |
+| `--workspace`, `--actor` | Задължителни без ключ: в кое пространство и от чие име. Първата регистрация на машина изисква owner или admin |
 | `--server` | Адрес на координатора, по подразбиране `http://localhost:8080` |
 | `--name` | Име на машината, по подразбиране името на компютъра |
 | `--data` | Папка за кеш и работа, по подразбиране `~/.offload/worker` |
@@ -89,7 +96,8 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `OFFLOAD_DB_USER` / `OFFLOAD_DB_PASSWORD` | `offload` / `offload` |
 | `OFFLOAD_PORT` | `8080` |
 | `OFFLOAD_MACHINE_STALE_AFTER` | `30s` (след колко време без heartbeat машината не получава нова работа) |
-| `OFFLOAD_BIND` | `127.0.0.1`. Не го отваряй към мрежа, докато няма автентикация (решение 46) |
+| `OFFLOAD_BIND` | `127.0.0.1`. Не го отваряй към мрежа, докато хората нямат вход (решение 46) |
+| `OFFLOAD_MACHINE_PORT` | `8082`, само за машини с ключ (решение 49) |
 | `OFFLOAD_STORAGE` | `data/objects` (съдържанието на файловете) |
 | `OFFLOAD_LEASE` | `60s` (след колко време мълчание стъпката се показва като `CONNECTION_LOST`) |
 | `OFFLOAD_DB_PORT` (за `docker compose`) | `5433` |
@@ -107,6 +115,7 @@ docker exec -it offload-postgres psql -U offload -d offload
 | `GET /api/workspaces/{ws}/members` | Членовете и ролите им | член |
 | `POST /api/workspaces/{ws}/members` | Добавя член (`actor`, `role`: `OWNER`/`ADMIN`/`OPERATOR`). Само в enterprise пространство (решение 35) | owner: всяка роля · admin: само operator (решение 36) |
 | `POST /api/workspaces/{ws}/machines` | Регистрира машина (`name`, `resources`: `cpuFree`, `ramFreeMib`, `gpus[{model, vramFreeMib}]`, `environments[]`) | owner, admin |
+| `POST`, `DELETE /api/workspaces/{ws}/machines/{name}/key` | Нов ключ за машината (показва се веднъж) или край на достъпа ѝ. Непозната машина се създава | owner, admin |
 | `GET /api/workspaces/{ws}/machines`, `.../machines/{name}` | Машините и последно отчетените им ресурси | член |
 | `PUT /api/workspaces/{ws}/machines/{name}/resources` | Heartbeat: текущите свободни ресурси, `lastSeen` става „сега“ | член (опростяване до идентичност на машините) |
 | `POST .../machines/{name}/disable`, `.../enable` | Изключва машината от разпределението или я връща | owner, admin |
@@ -183,7 +192,7 @@ offload/backend
     │   └── worker/        програмата на всяка машина (чиста Java, без Spring)
     ├── main/resources
     │   ├── application.yml
-    │   └── db/migration/V1 = схемата от Фаза 1, V2 = изпълнение
+    │   └── db/migration/V1 = схемата от Фаза 1, V2 = изпълнение, V3 = ключове
     └── test/java/bg/tues/offload                  тестове
 ```
 
@@ -198,5 +207,5 @@ offload/backend
 
 ## Работа с базата
 
-- **Схемата се променя само с Flyway миграции.** Нов файл `V2__описание.sql`, `V3__...` и т.н. Приложена миграция не се редактира.
+- **Схемата се променя само с Flyway миграции.** Нов файл `V4__описание.sql` и т.н. Приложена миграция не се редактира.
 - Hibernate е на `ddl-auto: validate`: само проверява, че entity класовете съвпадат със схемата, и никога не я променя.
