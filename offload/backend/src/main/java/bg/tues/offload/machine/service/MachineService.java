@@ -99,6 +99,13 @@ public class MachineService {
 		return machines.findByIdWsOrderByIdNameAsc(ws);
 	}
 
+	/** Locks the machine for the rest of the caller's transaction (execution: one step at a time). */
+	@Transactional
+	public Machine lock(Long ws, String name) {
+		return machines.findLocked(new MachineId(ws, name))
+				.orElseThrow(() -> new NotFoundException("Machine '%s' not found".formatted(name)));
+	}
+
 	private void requireMachineManager(Long ws, String actor) {
 		Member member = workspaces.requireMember(ws, actor);
 		if (!member.getRole().canManageMachines()) {

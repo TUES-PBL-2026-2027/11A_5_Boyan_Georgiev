@@ -16,6 +16,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, AttemptId> {
 	/** Attempts of several runs in one query, for lists. */
 	List<Attempt> findByIdWsAndIdRunIdIn(Long ws, Collection<UUID> runIds);
 
+	int countByIdWsAndIdRunIdAndIdSeq(Long ws, UUID runId, int seq);
+
 	Optional<Attempt> findByIdWsAndMachineAndClaimKey(Long ws, String machine, UUID claimKey);
 
 	/** At most one because of the index {@code one_slot_per_worker}. */

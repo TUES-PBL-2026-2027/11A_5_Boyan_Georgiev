@@ -126,9 +126,9 @@ public class ProjectService {
 		return objects.save(new ObjectRef(id, bytes, "coordinator:" + sha));
 	}
 
-	/** The stored bytes of an object. */
+	/** The stored bytes of an object. The database decides what a workspace owns, not the folder. */
 	public Path getObjectContent(Long ws, String actor, String sha) {
-		workspaces.requireMember(ws, actor);
+		getObject(ws, actor, sha);
 		return store.find(ws, sha).orElseThrow(
 				() -> new NotFoundException("The content of object %s is not on the coordinator".formatted(sha)));
 	}
@@ -136,7 +136,12 @@ public class ProjectService {
 	/** Which of these hashes still have to be uploaded, so that unchanged files are never sent twice. */
 	public List<String> findMissingContent(Long ws, String actor, Collection<String> shas) {
 		workspaces.requireMember(ws, actor);
-		return shas.stream().distinct().filter(sha -> store.find(ws, sha).isEmpty()).toList();
+		if (shas.isEmpty()) {
+			return List.of();
+		}
+		Set<String> registered = new HashSet<>(objects.findExistingShas(ws, shas));
+		return shas.stream().distinct()
+				.filter(sha -> !registered.contains(sha) || store.find(ws, sha).isEmpty()).toList();
 	}
 
 	/** Are all files of the snapshot here, so that the computer that sent it is no longer needed? */

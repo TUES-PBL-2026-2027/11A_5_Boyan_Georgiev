@@ -37,6 +37,10 @@ public class ResultId implements Serializable {
 		this.name = Objects.requireNonNull(name, "name");
 	}
 
+	public AttemptId getAttempt() {
+		return new AttemptId(new StepId(new RunId(ws, runId), seq), no);
+	}
+
 	public Long getWs() {
 		return ws;
 	}
