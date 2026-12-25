@@ -59,7 +59,7 @@ class ObjectController {
 	/** Body: a list of hashes. Answer: the ones whose content still has to be uploaded. */
 	@PostMapping("/missing")
 	List<String> missing(@RequestHeader(ApiHeaders.ACTOR) String actor, @PathVariable Long ws,
-			@RequestBody @Size(max = 100_000) List<@NotNull @Pattern(regexp = Identifiers.SHA256_PATTERN) String> shas) {
+			@RequestBody @Size(max = 30_000) List<@NotNull @Pattern(regexp = Identifiers.SHA256_PATTERN) String> shas) {
 		return service.findMissingContent(ws, actor, shas);
 	}
 
